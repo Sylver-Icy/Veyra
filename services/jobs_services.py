@@ -281,9 +281,6 @@ class JobsClass:
 
         target_id = target.id
 
-        if target_id == 1355171756624580772:
-            return "I hire you idiot."
-
         if not is_user(target_id):
             return "They are not resident of Natlade"
 

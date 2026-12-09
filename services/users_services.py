@@ -84,48 +84,6 @@ def is_user(user_id: int, session=None) -> bool:
         return session.get(User, user_id) is not None
 
 
-def get_user_profile(user_id: int) -> dict:
-    with Session() as session:
-        user = (
-            session.query(User)
-            .options(
-                joinedload(User.wallet),
-                joinedload(User.friendship),
-                joinedload(User.battle_loadout),
-                selectinload(User.inventory).joinedload(Inventory.item),
-            )
-            .filter(User.user_id == user_id)
-            .one_or_none()
-        )
-
-        if not user:
-            raise ValueError("User not found")
-
-        inventory_preview = [
-            {
-                "name": inv.item.item_name,
-                "count": inv.item_quantity,
-            }
-            for inv in user.inventory[:5]
-        ]
-
-        return {
-            "user_name": user.user_name,
-            "exp": user.exp,
-            "level": user.level,
-            "gold": user.wallet.gold if user.wallet else 0,
-            "friendship_exp": user.friendship.friendship_exp if user.friendship else 0,
-            "loadout": {
-                "weapon": user.battle_loadout.weapon,
-                "spell": user.battle_loadout.spell,
-                "win_streak": user.battle_loadout.win_streak,
-            }
-            if user.battle_loadout
-            else None,
-            "inventory_preview": inventory_preview,
-        }
-
-
 def update_longest_quest_streak(user_id: int, new_streak: int) -> None:
     """Update the user's longest quest streak if the new streak is higher.
 
@@ -226,7 +184,7 @@ def inc_top_leaderboard(user_id: int, amount: int = 1) -> None:
         session.commit()
 
 
-def get_user_profile_new(user_id: int) -> dict:
+def get_user_profile(user_id: int) -> dict:
     """Fetch an embed-friendly snapshot of a user's profile.
 
     This is intended as a single data source for building Discord embeds/UI.

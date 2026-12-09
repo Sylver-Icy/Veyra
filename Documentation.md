@@ -35,10 +35,9 @@
 4. [Items & Rarities](#items--rarities)
 5. [Weapons & Spells](#weapons--spells)
 6. [Command Reference](#command-reference)
-7. [API Reference](#api-reference)
-8. [Developer Reference](#developer-reference)
-9. [System Interactions](#system-interactions)
-10. [Gameplay Loops](#gameplay-loops)
+7. [Developer Reference](#developer-reference)
+8. [System Interactions](#system-interactions)
+9. [Gameplay Loops](#gameplay-loops)
 
 ---
 
@@ -51,7 +50,6 @@
 - **ORM:** SQLAlchemy 2.0
 - **Database:** PostgreSQL
 - **Scheduler:** APScheduler (for background jobs)
-- **API Layer:** FastAPI + Pydantic
 
 ### Key Features
 
@@ -68,7 +66,7 @@
 | **Casino** | Chip-based gambling with slots, roulette, coin flip, and dungeon raid |
 | **Lottery** | Daily ticket lottery with weekday/weekend ticket counts |
 | **Friendship** | Relationship leveling with Veyra through interactions |
-| **AI Chat** | Mention-triggered conversation hook backed by an external service adapter (WIP) |
+| **AI Chat** | Mention-triggered conversation with an external service (off by default) |
 
 ---
 
@@ -91,9 +89,12 @@ pip install -r requirements.txt
 
    # Optional
    TEST_DB_URL=postgresql+psycopg2://user:password@host:5432/veyra_test
+   ENABLE_TALK_TO_VEYRA=false
    CONVO_MODEL_URL=http://127.0.0.1:8000/chat
    CONVO_MODEL_API_KEY=your_conversation_service_key
    ```
+
+   Set `ENABLE_TALK_TO_VEYRA=true` and supply `CONVO_MODEL_API_KEY` to enable external conversation. With the flag off, the bot only needs the Discord and database settings for normal operation.
 
 2. Create the database tables:
    ```bash
@@ -105,19 +106,13 @@ pip install -r requirements.txt
    python veyra.py
    ```
 
-4. Start the REST API (optional):
-   ```bash
-   uvicorn api.main:app --reload
-   ```
-
 ### Runtime Overview
 
 | Component | Purpose | Entry Point |
 |-----------|---------|-------------|
 | Discord bot | Commands, events, tutorial, scheduler bootstrap | `python veyra.py` |
-| REST API | Read-only profile/inventory/economy endpoints + transfer route | `uvicorn api.main:app --reload` |
 | Database bootstrap | Creates ORM-managed tables if missing | `python database/dbsetup.py` |
-| Conversation service | Optional external chat backend for mention replies | `CONVO_MODEL_URL` + `CONVO_MODEL_API_KEY` |
+| Conversation service | Optional external chat backend for mention replies | `ENABLE_TALK_TO_VEYRA=true` |
 
 ```mermaid
 flowchart LR
@@ -125,7 +120,6 @@ flowchart LR
     B --> C["PostgreSQL"]
     B --> D["APScheduler Jobs"]
     B --> E["Optional Conversation Service"]
-    F["FastAPI (api/main.py)"] --> C
 ```
 
 ### First Steps for Players
@@ -207,7 +201,6 @@ The economy is gold-based with multiple sources and sinks to maintain balance.
 | Surface | Current Behavior |
 |---------|------------------|
 | Discord command (`/transfer_gold`) | Sends 95% of the entered amount to the recipient and uses that same net amount for the wallet mutation path |
-| REST API (`POST /economy/transfer`) | Uses the economy transfer service, which applies the transfer fee to the raw amount and returns fee-aware transfer details |
 
 #### Key Functions
 
@@ -1152,106 +1145,6 @@ New players start with:
 
 ---
 
-## API Reference
-
-The FastAPI app is exposed from `api/main.py` and mounts routers from `api/routes/`.
-
-### Start the API
-
-```bash
-uvicorn api.main:app --reload
-```
-
-### Base URLs
-
-| Surface | URL |
-|---------|-----|
-| API root | `http://localhost:8000` |
-| Swagger UI | `http://localhost:8000/docs` |
-| ReDoc | `http://localhost:8000/redoc` |
-
-### Route Map
-
-| Router | Prefix | Backing Module |
-|--------|--------|----------------|
-| Economy | `/economy` | `api/routes/economy.py` |
-| Inventory | `/inventory` | `api/routes/inventory.py` |
-| Profile | `/profile` | `api/routes/profile.py` |
-
-### Economy Endpoints
-
-| Method | Endpoint | Response Model | Description |
-|--------|----------|----------------|-------------|
-| `GET` | `/economy/balance/{user_id}` | `BalanceResponse` | Get user gold balance |
-| `POST` | `/economy/transfer` | `TransferGoldResponse` | Transfer gold between users through the economy service |
-
-`GET /economy/balance/{user_id}` response:
-
-```json
-{
-  "user_id": 123,
-  "gold": 900
-}
-```
-
-`POST /economy/transfer` request body:
-
-```json
-{
-  "from_user_id": 123,
-  "to_user_id": 456,
-  "amount": 50
-}
-```
-
-`POST /economy/transfer` response:
-
-```json
-{
-  "success": true,
-  "from_user_id": 123,
-  "to_user_id": 456,
-  "amount": 50
-}
-```
-
-*Note: The API route delegates to `services.economy_services.transfer_gold()`, which applies the fee-aware transfer rules from the economy domain layer.*
-
-### Inventory Endpoints
-
-| Method | Endpoint | Response Model | Description |
-|--------|----------|----------------|-------------|
-| `GET` | `/inventory/{user_id}` | `InventoryResponse` | Get inventory snapshot with item details |
-
-`GET /inventory/{user_id}` response shape:
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `user_id` | `int` | Target user ID |
-| `items` | `InventoryItemSchema[]` | Each item includes `item_id`, `name`, `rarity`, `quantity`, and optional `description` |
-
-### Profile Endpoints
-
-| Method | Endpoint | Response Model | Description |
-|--------|----------|----------------|-------------|
-| `GET` | `/profile/{user_id}/energy` | `EnergyResponse` | Get current energy state |
-| `GET` | `/profile/{user_id}/friendship` | `FriendshipResponse` | Get friendship title + progress |
-| `GET` | `/profile/{user_id}` | `DashboardProfileResponse` | Get dashboard profile payload |
-
-`GET /profile/{user_id}` currently returns:
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `user_name` | `str` | Stored Veyra username |
-| `exp` | `int` | Current EXP |
-| `level` | `int` | Current level |
-| `gold` | `int` | Wallet gold |
-| `friendship_exp` | `int \| null` | Friendship EXP if row exists |
-| `loadout` | `object \| null` | Weapon, spell, and win streak when available |
-| `inventory_preview` | `array` | First few inventory entries for dashboard display |
-
----
-
 ## Developer Reference
 
 ### Architecture
@@ -1342,13 +1235,6 @@ Veyra/
 │   ├── progression/      # EXP thresholds
 │   ├── quests/           # Quest rules
 │   └── shared/           # Shared types & errors
-├── api/                  # FastAPI REST layer
-│   ├── main.py                   # FastAPI app
-│   ├── schemas.py                # Request/response DTOs
-│   └── routes/
-│       ├── economy.py            # Economy endpoints
-│       ├── inventory.py          # Inventory endpoints
-│       └── profile.py            # Profile endpoints
 └── responses/            # Procedural dialogue templates
 ```
 

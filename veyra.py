@@ -9,6 +9,7 @@ handles inline command invocation and EXP system integration.
 
 import asyncio
 import random
+import re
 
 import os
 import sys
@@ -26,18 +27,22 @@ from dotenv import load_dotenv
 
 # Setup early
 load_dotenv("veyra.env")
+ENABLE_TALK_TO_VEYRA = os.getenv("ENABLE_TALK_TO_VEYRA", "").strip().lower() in {
+    "1", "true", "yes", "on"
+}
 setup_logging()
 logger = logging.getLogger(__name__)
 
 # Services
 from services.users_services import is_user
-from services.talk_to_veyra.chat_services import (
-    ConversationServiceError,
-    brain,
-    fetch_channel_msgs,
-    handle_user_message,
-)
-from services.talk_to_veyra.user_builder import build_chat_user
+if ENABLE_TALK_TO_VEYRA:
+    from services.talk_to_veyra.chat_services import (
+        ConversationServiceError,
+        brain,
+        fetch_channel_msgs,
+        handle_user_message,
+    )
+    from services.talk_to_veyra.user_builder import build_chat_user
 from services.onboadingservices import greet
 from services.response_services import create_response
 from services.tutorial_services import tutorial_guard
@@ -65,6 +70,10 @@ intents.members = True
 intents.message_content = True
 bot = commands.Bot(command_prefix="!", intents=intents, case_insensitive=True, help_command=None)
 
+
+
+INLINE_COMMANDS = frozenset({"flipcoin"})
+INLINE_COMMAND_PATTERN = re.compile(r"(?<![\w!])!([\w-]+)")
 
 
 # ─── GLOBAL CHECKS ────────────────────────────────────────────────
@@ -208,11 +217,12 @@ async def on_ready():
             await run_at_startup(bot)
             schedule_jobs(bot)
             scheduler.start()
-        await brain.start()
-        if await brain.is_available():
-            logger.info("Conversation model is reachable at %s", brain.endpoint)
-        else:
-            logger.error("Conversation model is not reachable at %s", brain.endpoint)
+        if ENABLE_TALK_TO_VEYRA:
+            await brain.start()
+            if await brain.is_available():
+                logger.info("Conversation model is reachable at %s", brain.endpoint)
+            else:
+                logger.error("Conversation model is not reachable at %s", brain.endpoint)
         logger.info(f"✅ Veyra is online as {bot.user}")
     except Exception as e:
         logger.error(f"Error during on_ready: {e}", exc_info=True)
@@ -260,7 +270,12 @@ async def on_message(message):
 
             await bot.invoke(ctx)
             return
-    if message.channel.id == 1437565988966109318 and (bot.user in message.mentions or "veyra" in msg_lower) and msg_lower != "!helloveyra":
+    if (
+        ENABLE_TALK_TO_VEYRA
+        and message.channel.id == 1437565988966109318
+        and (bot.user in message.mentions or "veyra" in msg_lower)
+        and msg_lower != "!helloveyra"
+    ):
         if not is_user(message.author.id):
             await message.reply("Use `!helloVeyra` first. I don't talk to strangers.")
             return
@@ -286,14 +301,20 @@ async def on_message(message):
         return
 
 
-    # Inline command support: check if message contains a command invocation inline
-    for command in bot.commands:
-        if f"!{command.name.lower()}" in msg_lower:
-            try:
-                command_start = msg_lower.index(f"!{command.name.lower()}")
-                new_content = message.content[command_start:]
+    # An explicit prefix command takes precedence over commands mentioned in its arguments.
+    if not msg_lower.startswith("!"):
+        for match in INLINE_COMMAND_PATTERN.finditer(message.content):
+            command_name = match.group(1).lower()
+            if command_name not in INLINE_COMMANDS:
+                continue
 
-                # Create a modified message object that overrides content with the command substring
+            try:
+                suffix = message.content[match.end():]
+                if suffix and not suffix[0].isspace():
+                    suffix = ""
+                new_content = f"!{command_name}{suffix}"
+
+                # Use a normal command context so inline commands run the existing checks.
                 class ModifiedMessage(discord.Message):
                     def __init__(self, original, new_content):
                         self._original = original
@@ -311,7 +332,7 @@ async def on_message(message):
                 await bot.invoke(ctx)
                 return
             except Exception as e:
-                logger.error(f"Error invoking inline command '{command.name}': {e}", exc_info=True)
+                logger.error(f"Error invoking inline command '{command_name}': {e}", exc_info=True)
                 # Do not swallow the message, continue processing
 
     await bot.process_commands(message)

@@ -18,7 +18,7 @@ A self-learning, AI-integrated, event-driven framework that combines utility, RP
 
 | Module | Status | Description |
 |:--------|:--------:|:------------|
-| :speech_balloon: **AI Chat & Companions** | :gear: WIP | GPT-based SFW chat + Kobold AI sandbox for uncensored fun. Each user builds a unique bond with Veyra. |
+| :speech_balloon: **AI Chat & Companions** | :gear: WIP | External conversation replies are off by default. Enable them with `ENABLE_TALK_TO_VEYRA=true`. |
 | :moneybag: **Economy & Marketplace** | :white_check_mark: | Dynamic economy with rarity tiers, player-driven trading, and fluctuating shop prices. |
 | :video_game: **Mini-Games & Events** | :white_check_mark: | Wordle, delivery runs, reaction duels, and timed global events. Instant dopamine. |
 | :school_satchel: **Inventory System** | :white_check_mark: | Track, trade, and flex hundreds of collectible items — all procedurally generated. |
@@ -73,5 +73,5 @@ git clone https://github.com/Sylver-Icy/Veyra.git
 cd Veyra
 pip install -r requirements.txt
 
-# Add your Discord token + PostgreSQL credentials to .env and responses.txt
+# Set DISCORD_TOKEN and DB_URL in veyra.env
 python veyra.py

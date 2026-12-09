@@ -22,7 +22,7 @@ from services.friendship_services import check_friendship
 from services.inventory_services import give_item
 from services.jobs_services import JobsClass
 from services.response_services import create_response
-from services.users_services import add_user, get_user_profile_new, is_user
+from services.users_services import add_user, get_user_profile, is_user
 from services.refferal_services import get_referral_card_data
 from services.battle.tutorial_battle_services import start_tutorial_battle
 from services.tutorial_services import TutorialState, get_tutorial_state
@@ -181,7 +181,7 @@ class Profile(commands.Cog):
     @non_spam_command()
     async def profile(self, ctx):
         """Show the user's profile with pagination."""
-        profile = get_user_profile_new(ctx.author.id)
+        profile = get_user_profile(ctx.author.id)
         view = ProfilePagerView(profile=profile, author_id=ctx.author.id)
         await ctx.respond(embed=build_profile_embed_page_1(profile), view=view)
 
