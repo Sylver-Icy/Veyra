@@ -15,23 +15,54 @@ import os
 import sys
 import logging
 from utils.logger import setup_logging
-# SQLAlchemy model registration
-import models  # Ensures all models are registered
-
 import discord
 from discord.ext import commands
 from discord.ext.commands import Context
 from discord import ApplicationContext
 
 from dotenv import load_dotenv
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
-# Setup early
+# Load and validate configuration before importing database-backed modules.
 load_dotenv("veyra.env")
 ENABLE_TALK_TO_VEYRA = os.getenv("ENABLE_TALK_TO_VEYRA", "").strip().lower() in {
     "1", "true", "yes", "on"
 }
 setup_logging()
 logger = logging.getLogger(__name__)
+
+TOKEN = os.getenv("DISCORD_TOKEN", "").strip()
+db_url = os.getenv("DB_URL", "")
+config_errors = []
+
+if not TOKEN:
+    config_errors.append("DISCORD_TOKEN is required.")
+elif not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}", TOKEN):
+    config_errors.append("DISCORD_TOKEN must be a bare Discord bot token.")
+
+if not db_url.strip():
+    config_errors.append("DB_URL is required.")
+else:
+    try:
+        database_url = make_url(db_url)
+        if database_url.get_backend_name() != "postgresql" or database_url.get_dialect().is_async:
+            config_errors.append("DB_URL must use a synchronous PostgreSQL driver.")
+        elif database_url.port is not None and not 1 <= database_url.port <= 65535:
+            config_errors.append("DB_URL must use a port between 1 and 65535.")
+    except (ArgumentError, ValueError):
+        config_errors.append("DB_URL must be a valid PostgreSQL URL with a recognized driver.")
+
+if ENABLE_TALK_TO_VEYRA and not os.getenv("CONVO_MODEL_API_KEY", "").strip():
+    config_errors.append("CONVO_MODEL_API_KEY is required when ENABLE_TALK_TO_VEYRA is enabled.")
+
+if config_errors:
+    for message in config_errors:
+        logger.critical("Configuration error. %s", message)
+    sys.exit(1)
+
+# SQLAlchemy model registration
+import models  # Ensures all models are registered
 
 # Services
 from services.users_services import is_user
@@ -60,11 +91,6 @@ from domain.guild.guild_config import get_config, is_channel_allowed, ChannelPol
 # from nsfw_classifier.nsfw_classifier import classify  # Optional feature
 
 # Bot setup
-TOKEN = os.getenv("DISCORD_TOKEN")
-if not TOKEN:
-    logger.critical("DISCORD_TOKEN is not set or empty. Exiting.")
-    sys.exit(1)
-
 intents = discord.Intents.default()
 intents.members = True
 intents.message_content = True
