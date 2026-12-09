@@ -1,0 +1,17 @@
+[Unit]
+Description=Veyra PostgreSQL backup to encrypted storage
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=veyra
+Group=veyra
+WorkingDirectory=/opt/veyra
+EnvironmentFile=/etc/veyra/backup.env
+Environment=VEYRA_BACKUP_DIR=/var/lib/veyra-backups
+StateDirectory=veyra-backups
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ExecStart=/opt/veyra/.venv/bin/python -m database.backup backup --daily

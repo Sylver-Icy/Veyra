@@ -64,8 +64,16 @@ if config_errors:
 # SQLAlchemy model registration
 import models  # Ensures all models are registered
 
-from database.seed import seed_core_data
+from database.migrate import MigrationError, upgrade_database
 from database.sessionmaker import engine
+
+try:
+    upgrade_database(engine)
+except MigrationError as error:
+    logger.critical("Startup stopped. %s", error)
+    sys.exit(1)
+
+from database.seed import seed_core_data
 
 # Some services cache item definitions when they are imported.
 seed_core_data(engine)

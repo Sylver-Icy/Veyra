@@ -74,5 +74,7 @@ cd Veyra
 pip install -r requirements.txt
 
 # Set DISCORD_TOKEN and DB_URL in veyra.env
-alembic upgrade head
 python veyra.py
+```
+
+See [database operations](deploy/backups.md) for migrations, backups, and VPS setup.

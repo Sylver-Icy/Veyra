@@ -31,3 +31,7 @@ wordle.txt
 #models
 nsfw_classifier/
 *.pkl
+
+# Local backup archives and rclone credentials
+*.dump
+rclone.conf

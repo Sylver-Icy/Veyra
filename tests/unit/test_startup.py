@@ -48,11 +48,12 @@ def startup_database_stub(monkeypatch):
     sessionmaker.engine = object()
     monkeypatch.setitem(sys.modules, "database.sessionmaker", sessionmaker)
 
-    from database import seed
+    from database import migrate, seed
 
-    seeder = Mock()
-    monkeypatch.setattr(seed, "seed_core_data", seeder)
-    return seeder, sessionmaker.engine
+    startup = Mock()
+    monkeypatch.setattr(migrate, "upgrade_database", startup.migrate)
+    monkeypatch.setattr(seed, "seed_core_data", startup.seed)
+    return startup, sessionmaker.engine
 
 
 @pytest.mark.parametrize(
@@ -109,8 +110,8 @@ def test_cog_loading_controls_discord_login(
         assert "Loaded 14/14 required cogs" in capsys.readouterr().out
 
     assert len(attempted) == 14
-    seeder, engine = startup_database_stub
-    seeder.assert_called_once_with(engine)
+    startup, engine = startup_database_stub
+    assert startup.mock_calls == [call.migrate(engine), call.seed(engine)]
 
 
 @pytest.mark.parametrize(
@@ -236,3 +237,26 @@ def test_on_ready_starts_scheduler_once(
         )
     else:
         assert not error_records
+
+
+@pytest.mark.parametrize("reason", ["Pre-migration backup failed.", "Alembic migration failed."])
+def test_database_startup_failure_blocks_seed_cogs_and_login(
+    reason, startup_environment, startup_database_stub, monkeypatch, caplog
+):
+    from database.migrate import MigrationError
+
+    startup, engine = startup_database_stub
+    startup.migrate.side_effect = MigrationError(reason)
+    load_cog = Mock()
+    login = Mock()
+    monkeypatch.setattr(commands.Bot, "load_extension", load_cog)
+    monkeypatch.setattr(commands.Bot, "run", login)
+
+    with pytest.raises(SystemExit) as exit_info:
+        run_path(str(ENTRY_POINT), run_name="__main__")
+
+    assert exit_info.value.code == 1
+    assert startup.mock_calls == [call.migrate(engine)]
+    load_cog.assert_not_called()
+    login.assert_not_called()
+    assert reason in caplog.text
