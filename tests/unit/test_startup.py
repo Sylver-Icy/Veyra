@@ -5,10 +5,11 @@ from contextlib import nullcontext
 from pathlib import Path
 from runpy import run_path
 from types import ModuleType
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock, call
 
 import dotenv
 import pytest
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from discord.ext import commands
 
 from utils import logger
@@ -37,6 +38,16 @@ def startup_environment(monkeypatch):
     return values
 
 
+@pytest.fixture
+def startup_database_stub(monkeypatch):
+    # Stand in for the catalog query made by the real startup path.
+    sessionmaker = ModuleType("database.sessionmaker")
+    catalog_session = Mock()
+    catalog_session.query.return_value.all.return_value = []
+    sessionmaker.Session = lambda: nullcontext(catalog_session)
+    monkeypatch.setitem(sys.modules, "database.sessionmaker", sessionmaker)
+
+
 @pytest.mark.parametrize(
     ("failed_cog", "enable_chat"),
     [
@@ -45,17 +56,12 @@ def startup_environment(monkeypatch):
         pytest.param(None, True, id="chat-enabled"),
     ],
 )
-def test_cog_loading_controls_discord_login(failed_cog, enable_chat, startup_environment, monkeypatch, caplog, capsys):
+def test_cog_loading_controls_discord_login(
+    failed_cog, enable_chat, startup_environment, startup_database_stub, monkeypatch, caplog, capsys
+):
     if enable_chat:
         startup_environment["ENABLE_TALK_TO_VEYRA"] = "true"
         startup_environment["CONVO_MODEL_API_KEY"] = "offline-model-key"
-
-    # Stand in for the catalog query made by the real startup path.
-    sessionmaker = ModuleType("database.sessionmaker")
-    catalog_session = Mock()
-    catalog_session.query.return_value.all.return_value = []
-    sessionmaker.Session = lambda: nullcontext(catalog_session)
-    monkeypatch.setitem(sys.modules, "database.sessionmaker", sessionmaker)
 
     load_extension = commands.Bot.load_extension
     failure = RuntimeError("Injected cog loading failure")
@@ -143,3 +149,81 @@ def test_invalid_configuration_stops_startup(setting, value, startup_environment
     assert setting in caplog.text
     assert "do-not-log-token-value" not in caplog.text
     assert "do-not-log-password" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("failed_step", "log_message"),
+    [
+        pytest.param(None, None, id="repeated-ready"),
+        pytest.param("sync", "Failed to synchronize slash commands", id="slash-sync-failure"),
+        pytest.param("invites", "Failed to cache guild invites", id="invite-cache-failure"),
+        pytest.param("lottery", "Failed to post initial lottery announcement", id="lottery-post-failure"),
+    ],
+)
+def test_on_ready_starts_scheduler_once(
+    failed_step, log_message, startup_environment, startup_database_stub, monkeypatch, caplog
+):
+    from utils import jobs
+    from utils.embeds.lottery import sendlottery
+
+    failure = RuntimeError("Injected startup failure")
+    scheduler = AsyncIOScheduler()
+    setup = Mock()
+    original_start = scheduler.start
+    setup.start.side_effect = lambda: original_start(paused=True)
+    monkeypatch.setattr(scheduler, "start", setup.start)
+    monkeypatch.setattr(jobs, "scheduler", scheduler)
+    monkeypatch.setattr(jobs, "update_daily_shop", setup.shop)
+    monkeypatch.setattr(jobs, "update_daily_buyback_shop", setup.buyback)
+
+    async def post_lottery(bot, ticket_price):
+        assert scheduler.running
+        await asyncio.sleep(0)
+        if failed_step == "lottery":
+            raise failure
+
+    lottery = AsyncMock(side_effect=post_lottery)
+    monkeypatch.setattr(sendlottery, "send_lottery", lottery)
+    monkeypatch.setattr(commands.Bot, "run", Mock())
+
+    async def reconnect():
+        entry = run_path(str(ENTRY_POINT), run_name="__main__")
+        ready = entry["on_ready"]
+        bot = entry["bot"]
+        async def sync_commands():
+            assert scheduler.running
+            await asyncio.sleep(0)
+            if failed_step == "sync":
+                raise failure
+
+        sync = AsyncMock(side_effect=sync_commands)
+        invite_cache = AsyncMock(side_effect=failure if failed_step == "invites" else None)
+        monkeypatch.setattr(bot, "sync_commands", sync)
+        monkeypatch.setitem(ready.__globals__, "create_inv_cache", invite_cache)
+
+        try:
+            # Exercise both overlapping ready events and a later reconnect.
+            await asyncio.gather(ready(), ready())
+            await ready()
+
+            assert scheduler.running
+            job_ids = [job.id for job in scheduler.get_jobs()]
+            assert len(job_ids) == len(set(job_ids)) == 10
+            assert setup.mock_calls == [call.shop(), call.buyback(), call.start()]
+            assert sync.await_count == invite_cache.await_count == 3
+            lottery.assert_awaited_once_with(bot, 10)
+        finally:
+            if scheduler.running:
+                scheduler.shutdown()
+                await asyncio.sleep(0)
+
+    asyncio.run(reconnect())
+    error_records = [record for record in caplog.records if record.exc_info]
+    if failed_step:
+        assert len(error_records) == (1 if failed_step == "lottery" else 3)
+        assert all(
+            log_message in record.getMessage() and record.exc_info[1] is failure
+            for record in error_records
+        )
+    else:
+        assert not error_records

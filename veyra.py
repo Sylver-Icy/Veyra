@@ -79,9 +79,9 @@ from services.response_services import create_response
 from services.tutorial_services import tutorial_guard
 from services.refferal_services import create_inv_cache, handle_member_join
 
-from utils.jobs import scheduler, run_at_startup
 from utils.chatexp import chatexp
-from utils.jobs import schedule_jobs
+from utils.embeds.lottery.sendlottery import send_lottery
+from utils.jobs import prepare_daily_shops, schedule_jobs, scheduler
 from utils.fuzzy import get_closest_command
 from utils.custom_errors import WrongChannelError, ServerRestrictedError, DMsDisabledError
 
@@ -235,14 +235,35 @@ async def tutorial_check(ctx):
 async def on_ready():
     """Run background jobs and log when the bot is ready."""
     print("veyra online")
-    await bot.sync_commands()
-    await create_inv_cache(bot)
-
-    try:
-        if not scheduler.running:
-            await run_at_startup(bot)
+    started_scheduler = False
+    # Keep preparation and start together before any awaits in this handler.
+    if not scheduler.running:
+        try:
+            prepare_daily_shops()
             schedule_jobs(bot)
             scheduler.start()
+        except Exception:
+            logger.exception("Failed to start the scheduler")
+        else:
+            started_scheduler = True
+
+    try:
+        await bot.sync_commands()
+    except Exception:
+        logger.exception("Failed to synchronize slash commands")
+
+    try:
+        await create_inv_cache(bot)
+    except Exception:
+        logger.exception("Failed to cache guild invites")
+
+    if started_scheduler:
+        try:
+            await send_lottery(bot, 10)
+        except Exception:
+            logger.exception("Failed to post initial lottery announcement")
+
+    try:
         if ENABLE_TALK_TO_VEYRA:
             await brain.start()
             if await brain.is_available():
