@@ -64,6 +64,12 @@ if config_errors:
 # SQLAlchemy model registration
 import models  # Ensures all models are registered
 
+from database.seed import seed_core_data
+from database.sessionmaker import engine
+
+# Some services cache item definitions when they are imported.
+seed_core_data(engine)
+
 # Services
 from services.users_services import is_user
 if ENABLE_TALK_TO_VEYRA:

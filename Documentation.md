@@ -96,10 +96,12 @@ pip install -r requirements.txt
 
    Set `ENABLE_TALK_TO_VEYRA=true` and supply `CONVO_MODEL_API_KEY` to enable external conversation. With the flag off, the bot only needs the Discord and database settings for normal operation.
 
-2. Create the database tables:
+2. Create an empty PostgreSQL database, then apply the schema migrations from the project root:
    ```bash
-   python database/dbsetup.py
+   alembic upgrade head
    ```
+
+   Veyra loads the core seed data during startup. To apply the migrations and seed the catalog in one step, run `python database/dbsetup.py`.
 
 3. Start the bot:
    ```bash
@@ -111,7 +113,7 @@ pip install -r requirements.txt
 | Component | Purpose | Entry Point |
 |-----------|---------|-------------|
 | Discord bot | Commands, events, tutorial, scheduler bootstrap | `python veyra.py` |
-| Database bootstrap | Creates ORM-managed tables if missing | `python database/dbsetup.py` |
+| Database migrations | Applies versioned schema changes using `DB_URL` | `alembic upgrade head` |
 | Conversation service | Optional external chat backend for mention replies | `ENABLE_TALK_TO_VEYRA=true` |
 
 ```mermaid
@@ -1212,7 +1214,7 @@ Veyra/
 │   ├── inventory_model.py # Inventory, Items
 │   └── marketplace_model.py # Marketplace, ShopDaily
 ├── database/             # Database utilities
-│   ├── dbsetup.py        # Schema creation
+│   ├── dbsetup.py        # Applies migrations and seeds the catalog
 │   └── sessionmaker.py   # Session factory
 ├── utils/                # Utilities
 │   ├── embeds/           # Discord embed builders

@@ -45,7 +45,14 @@ def startup_database_stub(monkeypatch):
     catalog_session = Mock()
     catalog_session.query.return_value.all.return_value = []
     sessionmaker.Session = lambda: nullcontext(catalog_session)
+    sessionmaker.engine = object()
     monkeypatch.setitem(sys.modules, "database.sessionmaker", sessionmaker)
+
+    from database import seed
+
+    seeder = Mock()
+    monkeypatch.setattr(seed, "seed_core_data", seeder)
+    return seeder, sessionmaker.engine
 
 
 @pytest.mark.parametrize(
@@ -102,6 +109,8 @@ def test_cog_loading_controls_discord_login(
         assert "Loaded 14/14 required cogs" in capsys.readouterr().out
 
     assert len(attempted) == 14
+    seeder, engine = startup_database_stub
+    seeder.assert_called_once_with(engine)
 
 
 @pytest.mark.parametrize(
