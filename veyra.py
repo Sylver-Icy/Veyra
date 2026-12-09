@@ -365,12 +365,21 @@ cogs_list = [
     "upgrades"
 ]
 
+failed_cogs = []
 for cog in cogs_list:
     try:
         bot.load_extension(f'cogs.{cog}')
-        logger.info(f"Loaded cog: {cog}")
-    except Exception as e:
-        logger.error(f"Failed to load cog {cog}: {e}", exc_info=True)
+    except Exception:
+        failed_cogs.append(cog)
+        logger.exception("Failed to load cog %s", cog)
+    else:
+        logger.info("Loaded cog %s", cog)
+
+loaded_count = len(cogs_list) - len(failed_cogs)
+print(f"Loaded {loaded_count}/{len(cogs_list)} required cogs", flush=True)
+if failed_cogs:
+    logger.critical("Aborting startup because required cogs failed to load (%s)", ", ".join(failed_cogs))
+    sys.exit(1)
 
 
 # ─── START BOT ────────────────────────────────────────────────────
