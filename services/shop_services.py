@@ -6,16 +6,17 @@ from datetime import date
 from datetime import timedelta
 
 from database.sessionmaker import Session
-from models.inventory_model import Items
+from models.inventory_model import Inventory, Items
 from models.marketplace_model import ShopDaily
+from models.users_model import Wallet
 
 from utils.embeds.shopembed import get_shop_view_and_embed
 from utils.time_utils import today
 from utils.emotes import GOLD_EMOJI, CHIP_EMOJI
-from utils.custom_errors import VeyraError
+from utils.custom_errors import UserNotFoundError, VeyraError
 
 from services.inventory_services import give_item, take_item, fetch_inventory
-from services.economy_services import remove_gold, add_gold, check_wallet, add_chip, remove_chips
+from services.economy_services import remove_gold, add_gold, add_chip, remove_chips
 
 from domain.casino.rules import CONVERSION_RATES, CHIP_OFFERS
 from domain.battle.gear_shards import shard_item_ids
@@ -204,18 +205,28 @@ def buy_item(user_id: int, item_id: int, item_quantity: int) -> str:
     # Get the price of the item
     item_price = next(item["price"] for item in shop_items if item["id"] == item_id)
 
-    # Check if the user has enough gold
-    user_gold = check_wallet(user_id)
     total_cost = item_price * item_quantity
 
-    if user_gold < total_cost:
-        if user_gold < item_price:
-            return "Nuh uh! TOO BROKE BRUH. Next time check your wallet before coming here 🔪"
-        return f"You can't buy that many... HOWEVER, you can get `{user_gold // item_price}` of it."
+    with Session() as session:
+        # Lock the wallet before the item row in both shop trade paths.
+        wallet = session.get(Wallet, user_id, with_for_update=True)
+        if wallet is None:
+            raise UserNotFoundError(user_id)
 
-    # Process purchase
-    give_item(user_id, item_id, item_quantity)
-    remove_gold(user_id, total_cost)
+        user_gold = wallet.gold
+        if user_gold < total_cost:
+            if user_gold < item_price:
+                return "Nuh uh! TOO BROKE BRUH. Next time check your wallet before coming here 🔪"
+            return f"You can't buy that many... HOWEVER, you can get `{user_gold // item_price}` of it."
+
+        session.get(Inventory, (user_id, item_id), with_for_update=True)
+        try:
+            give_item(user_id, item_id, item_quantity, session=session)
+            remove_gold(user_id, total_cost, session=session)
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
 
     return "Purchase successful"
 
@@ -241,25 +252,33 @@ def sell_item(user_id: int, item_id: int, item_quantity: int) -> str:
     if item_id not in [item["id"] for item in buyback_items]:
         return "I don't need that right now. Use `/shop` to see items I need today."
 
-    # Check user's inventory for the item
-    inventory = fetch_inventory(user_id)
-    item_quantity_owned = next(
-        (item["item_quantity"] for item in inventory if item["item_id"] == item_id),
-        0
-    )
+    with Session() as session:
+        wallet = session.get(Wallet, user_id, with_for_update=True)
+        session.get(Inventory, (user_id, item_id), with_for_update=True)
 
-    if item_quantity_owned < item_quantity:
-        if item_quantity_owned == 0:
-            return "What are you tryna sell? Your soul?"
-        return f"You have only {item_quantity_owned}... How were you planning to sell me {item_quantity}?"
+        inventory = fetch_inventory(user_id, session=session)
+        item_quantity_owned = next(
+            (item["item_quantity"] for item in inventory if item["item_id"] == item_id),
+            0
+        )
 
-    # Get item price
-    item_price = next((item["price"] for item in buyback_items if item["id"] == item_id), 0)
-    total_gold = item_price * item_quantity
+        if item_quantity_owned < item_quantity:
+            if item_quantity_owned == 0:
+                return "What are you tryna sell? Your soul?"
+            return f"You have only {item_quantity_owned}... How were you planning to sell me {item_quantity}?"
+        if wallet is None:
+            raise UserNotFoundError(user_id)
 
-    # Process sale
-    take_item(user_id, item_id, item_quantity)
-    add_gold(user_id, total_gold)
+        item_price = next((item["price"] for item in buyback_items if item["id"] == item_id), 0)
+        total_gold = item_price * item_quantity
+
+        try:
+            take_item(user_id, item_id, item_quantity, session=session)
+            add_gold(user_id, total_gold, session=session)
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
 
     logger.info("Items sold to Veyra", extra={
         "user": user_id,

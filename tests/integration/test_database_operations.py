@@ -9,7 +9,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from queue import Queue
 from tempfile import TemporaryDirectory
+from threading import Event
+from time import monotonic, sleep
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
@@ -540,6 +543,163 @@ def test_slash_gold_transfer_tracks_quests_only_after_commit(gold_transfer):
     assert gold_transfer_state(gold_transfer.engine) == ([100, 50], [0, 0])
     gold_transfer.tracker.assert_not_called()
     gold_transfer.respond.assert_not_awaited()
+
+
+@pytest.fixture(params=["buy", "sell"])
+def daily_shop_trade(request, database, monkeypatch):
+    from domain.quests.rules import get_quest_by_id
+    from models.inventory_model import Inventory, Items
+    from models.marketplace_model import ShopDaily
+    from models.users_model import UpgradeDefinitions, Upgrades, User, UserQuest, Wallet
+    from utils.emotes import GOLD_EMOJI
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+
+    from services import economy_services, inventory_services, quest_services, shop_services, users_services
+
+    for module in (economy_services, inventory_services, quest_services, shop_services, users_services):
+        monkeypatch.setattr(module, "Session", sessions)
+
+    buying = request.param == "buy"
+    user_id, item_id = 91001, 91002
+    starting_gold = 30 if buying else 100
+    starting_quantity = 0 if buying else 3
+    quest_id = "big_spender" if buying else "gold_grinder"
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    shop_date = now.date()
+    monkeypatch.setattr(shop_services, "today", lambda: shop_date)
+
+    with sessions.begin() as session:
+        session.add_all([
+            User(user_id=user_id, user_name="Shop Player", joined=now),
+            Items(item_id=item_id, item_name="Synthetic item", item_description="Shop fixture", item_rarity="Common"),
+            UpgradeDefinitions(upgrade_name="inventory", level=1, cost=0),
+            UpgradeDefinitions(upgrade_name="pockets", level=1, cost=0),
+        ])
+        session.flush()
+        session.add_all([
+            Wallet(user_id=user_id, gold=starting_gold),
+            Upgrades(user_id=user_id, upgrade_name="inventory", level=1),
+            Upgrades(user_id=user_id, upgrade_name="pockets", level=1),
+            ShopDaily(shop_type="sell" if buying else "buyback", item_id=item_id, price=20 if buying else 7, date=shop_date),
+            UserQuest(
+                user_id=user_id, quest_id=quest_id, target=get_quest_by_id(quest_id)["target"],
+                expires_at=now + timedelta(days=1),
+            ),
+        ])
+        if starting_quantity:
+            session.add(Inventory(user_id=user_id, item_id=item_id, item_quantity=starting_quantity))
+
+    def state(session):
+        entry = session.get(Inventory, (user_id, item_id))
+        return (
+            session.get(Wallet, user_id).gold,
+            entry.item_quantity if entry else 0,
+            session.scalar(select(UserQuest.progress).where(UserQuest.user_id == user_id)),
+        )
+
+    def committed_state():
+        with sessions() as session:
+            return state(session)
+
+    def trade():
+        if buying:
+            return shop_services.buy_item(user_id, item_id, 1)
+        return shop_services.sell_item(user_id, item_id, 2)
+
+    sale_reply = (
+        f"Great doing business with you! I transferred your 14 {GOLD_EMOJI}.\n"
+        "You can check with `!checkwallet` :3"
+    )
+    return SimpleNamespace(
+        engine=engine,
+        sessions=sessions,
+        trade=trade,
+        state=state,
+        committed_state=committed_state,
+        starting_state=(starting_gold, starting_quantity, 0),
+        completed_state=(10, 1, 20) if buying else (114, 1, 14),
+        success_reply="Purchase successful" if buying else sale_reply,
+        shortage_reply=(
+            "Nuh uh! TOO BROKE BRUH. Next time check your wallet before coming here 🔪"
+            if buying else "You have only 1... How were you planning to sell me 2?"
+        ),
+    )
+
+
+def test_daily_shop_trade_commits_items_gold_and_quest_progress(daily_shop_trade):
+    assert daily_shop_trade.trade() == daily_shop_trade.success_reply
+    assert daily_shop_trade.committed_state() == daily_shop_trade.completed_state
+
+
+def test_daily_shop_trade_rolls_back_inventory_if_wallet_write_fails(daily_shop_trade):
+    with daily_shop_trade.engine.begin() as connection:
+        connection.execute(
+            text("ALTER TABLE wallet ADD CONSTRAINT test_shop_wallet_failure CHECK (gold = :balance)"),
+            {"balance": daily_shop_trade.starting_state[0]},
+        )
+
+    with pytest.raises(IntegrityError, match="test_shop_wallet_failure"):
+        daily_shop_trade.trade()
+
+    assert daily_shop_trade.committed_state() == daily_shop_trade.starting_state
+
+
+def test_daily_shop_trade_rolls_back_gold_inventory_and_quest_if_commit_fails(daily_shop_trade):
+    def fail_commit(session):
+        assert daily_shop_trade.state(session) == daily_shop_trade.completed_state
+        raise RuntimeError("Injected shop commit failure")
+
+    event.listen(daily_shop_trade.sessions, "before_commit", fail_commit, once=True)
+    with pytest.raises(RuntimeError, match="Injected shop commit failure"):
+        daily_shop_trade.trade()
+
+    assert daily_shop_trade.committed_state() == daily_shop_trade.starting_state
+
+
+def test_concurrent_daily_shop_trades_cannot_overspend_or_oversell(daily_shop_trade):
+    first_committing = Event()
+    release_first = Event()
+    waiting_pids = Queue()
+
+    def pause_first_commit(session):
+        first_committing.set()
+        if not release_first.wait(15):
+            raise TimeoutError("Timed out waiting to release the first shop trade")
+
+    def observe_wallet_lock(connection, cursor, statement, parameters, context, executemany):
+        if first_committing.is_set() and "FROM wallet" in statement and "FOR UPDATE" in statement:
+            waiting_pids.put(cursor.connection.get_backend_pid())
+
+    event.listen(daily_shop_trade.sessions, "before_commit", pause_first_commit, once=True)
+    event.listen(daily_shop_trade.engine, "before_cursor_execute", observe_wallet_lock)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            first = workers.submit(daily_shop_trade.trade)
+            try:
+                assert first_committing.wait(5)
+                second = workers.submit(daily_shop_trade.trade)
+                pid = waiting_pids.get(timeout=5)
+
+                # Wait until PostgreSQL reports that the second trade is blocked.
+                deadline = monotonic() + 5
+                with daily_shop_trade.engine.connect() as connection:
+                    while not connection.scalar(text("SELECT pg_blocking_pids(:pid)"), {"pid": pid}):
+                        if monotonic() >= deadline:
+                            pytest.fail("The second shop trade never waited for the first wallet lock")
+                        sleep(0.02)
+            finally:
+                release_first.set()
+
+            assert first.result(timeout=5) == daily_shop_trade.success_reply
+            assert second.result(timeout=5) == daily_shop_trade.shortage_reply
+    finally:
+        event.remove(daily_shop_trade.engine, "before_cursor_execute", observe_wallet_lock)
+
+    assert daily_shop_trade.committed_state() == daily_shop_trade.completed_state
 
 
 def test_manual_backup_and_restore_commands(database):
