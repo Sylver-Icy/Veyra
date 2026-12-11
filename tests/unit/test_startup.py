@@ -230,6 +230,12 @@ def test_on_ready_starts_scheduler_once(
 
             shop_job = scheduler.get_job(jobs.DAILY_SHOPS_JOB_ID)
             assert shop_job.next_run_time <= datetime.now(timezone.utc)
+            weekly_job = scheduler.get_job("send_weekly_leaderboard")
+            assert weekly_job.func is jobs.send_weekly_leaderboard
+            assert weekly_job.next_run_time <= datetime.now(timezone.utc)
+            sunday = datetime(2040, 1, 8, tzinfo=timezone.utc)
+            assert weekly_job.trigger.get_next_fire_time(None, sunday) == sunday
+            assert weekly_job.trigger.get_next_fire_time(sunday, sunday) == sunday + timedelta(minutes=1)
             if failed_step == "shops":
                 # Run the real worker and prevent other scheduled jobs from running.
                 for job_id in job_ids:

@@ -1631,6 +1631,241 @@ def test_lottery_empty_round_persists_zero_prize_and_announces_once(lottery):
 
 
 @pytest.fixture
+def weekly_leaderboard(database, monkeypatch):
+    from models.users_model import User, UserStats, Wallet, WeeklyLeaderboardResult
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+
+    from services import economy_services, leaderboard_services, users_services
+    from utils.embeds.leaderboard import weeklyleaderboard
+
+    for module in (economy_services, leaderboard_services, users_services):
+        monkeypatch.setattr(module, "Session", sessions)
+
+    players = (91001, 91002, 91003, 91004)
+    starting_gold = (500, 250, 100, 25)
+    with sessions.begin() as session:
+        migration_week = session.scalar(select(WeeklyLeaderboardResult.week_start))
+        for user_id, gold, wins in zip(players, starting_gold, (7, 0, 0, 0)):
+            user = User(user_id=user_id, user_name=f"Player {user_id}", joined=datetime(2040, 1, 1))
+            user.wallet = Wallet(gold=gold)
+            user.user_stats = UserStats(weekly_rank1_count=wins)
+            session.add(user)
+
+    week_start = migration_week + timedelta(days=7)
+    clock = SimpleNamespace(day=week_start)
+    monkeypatch.setattr(leaderboard_services, "today", lambda: clock.day)
+
+    def result(week=week_start):
+        with sessions() as session:
+            return session.get(WeeklyLeaderboardResult, week)
+
+    return SimpleNamespace(
+        engine=engine, sessions=sessions, service=leaderboard_services, sender=weeklyleaderboard,
+        players=players, week=week_start, clock=clock, result=result,
+        wins=lambda: values(engine, "SELECT weekly_rank1_count FROM user_stats ORDER BY user_id"),
+        snapshot=[{"user_id": user_id, "gold": gold} for user_id, gold in zip(players[:3], starting_gold)],
+    )
+
+
+def weekly_leaderboard_discord(message_id=50001):
+    channel = SimpleNamespace(send=AsyncMock(return_value=SimpleNamespace(id=message_id)))
+    guild = SimpleNamespace(get_channel=Mock(return_value=channel))
+    bot = SimpleNamespace(
+        get_guild=Mock(return_value=guild),
+        fetch_user=AsyncMock(side_effect=lambda user_id: SimpleNamespace(name=f"Player {user_id}")),
+    )
+    return bot, channel
+
+
+def test_weekly_leaderboard_concurrent_record_awards_first_place_once(weekly_leaderboard):
+    leaderboard = weekly_leaderboard
+    record = leaderboard.service.record_weekly_leaderboard
+    assert run_contending_operations(
+        leaderboard.engine, leaderboard.sessions, record, record, locked_table="weekly_leaderboard_results",
+    ) == (True, False)
+
+    assert leaderboard.result().standings == leaderboard.snapshot
+    assert leaderboard.service.list_pending_leaderboard_weeks() == [leaderboard.week]
+    assert leaderboard.wins() == [8, 0, 0, 0]
+    assert not record()
+
+
+def test_weekly_leaderboard_commit_failure_rolls_back_result_and_counter(weekly_leaderboard):
+    from models.users_model import UserStats, WeeklyLeaderboardResult
+
+    leaderboard = weekly_leaderboard
+
+    def fail_commit(session):
+        assert session.get(WeeklyLeaderboardResult, leaderboard.week).standings == leaderboard.snapshot
+        assert session.get(UserStats, leaderboard.players[0]).weekly_rank1_count == 8
+        raise RuntimeError("Injected leaderboard commit failure")
+
+    event.listen(leaderboard.sessions, "before_commit", fail_commit, once=True)
+    with pytest.raises(RuntimeError, match="Injected leaderboard commit failure"):
+        leaderboard.service.record_weekly_leaderboard()
+
+    assert leaderboard.result() is None
+    assert leaderboard.wins() == [7, 0, 0, 0]
+    assert leaderboard.service.record_weekly_leaderboard()
+    assert leaderboard.wins() == [8, 0, 0, 0]
+
+
+def test_weekly_leaderboard_retries_saved_standings_after_discord_failure(weekly_leaderboard, caplog):
+    from models.users_model import Wallet
+
+    leaderboard = weekly_leaderboard
+    bot, channel = weekly_leaderboard_discord()
+
+    async def fail_send(**kwargs):
+        assert leaderboard.result().standings == leaderboard.snapshot
+        assert leaderboard.wins() == [8, 0, 0, 0]
+        raise RuntimeError("Injected weekly leaderboard send failure")
+
+    channel.send.side_effect = fail_send
+    asyncio.run(leaderboard.sender.send_weekly_leaderboard(bot))
+    channel.send.assert_awaited_once()
+    assert "Failed to send the weekly leaderboard" in caplog.text
+    assert leaderboard.result().message_id is None
+    assert leaderboard.result().lease_until is None
+    attempted_post = channel.send.await_args.kwargs
+
+    # Change the rankings before the bot restarts and retries the saved week.
+    with leaderboard.sessions.begin() as session:
+        session.get(Wallet, leaderboard.players[-1]).gold = 1000
+    leaderboard.clock.day += timedelta(days=2)
+    restarted_bot, retry_channel = weekly_leaderboard_discord(message_id=50002)
+    asyncio.run(leaderboard.sender.send_weekly_leaderboard(restarted_bot))
+    asyncio.run(leaderboard.sender.send_weekly_leaderboard(restarted_bot))
+
+    retry_channel.send.assert_awaited_once()
+    retry = retry_channel.send.await_args.kwargs
+    assert retry["content"] == attempted_post["content"] == "Hi everyone 👑 Weekly Leaderboard Drop!"
+    assert retry["embed"].to_dict() == attempted_post["embed"].to_dict()
+    assert retry["embed"].fields[0].name == f"🥇 #1 — Player {leaderboard.players[0]}"
+    assert retry["nonce"] == attempted_post["nonce"]
+    assert retry["enforce_nonce"] is True
+    assert leaderboard.result().standings == leaderboard.snapshot
+    assert leaderboard.result().message_id == 50002
+    assert leaderboard.wins() == [8, 0, 0, 0]
+
+    leaderboard.clock.day = leaderboard.week + timedelta(days=7)
+    assert leaderboard.service.record_weekly_leaderboard()
+    assert leaderboard.result(leaderboard.clock.day).standings[0] == {
+        "user_id": leaderboard.players[-1], "gold": 1000,
+    }
+    assert leaderboard.wins() == [8, 0, 0, 1]
+
+
+def test_weekly_leaderboard_concurrent_workers_send_one_post(weekly_leaderboard):
+    leaderboard = weekly_leaderboard
+    bot, channel = weekly_leaderboard_discord()
+
+    async def run():
+        sending = asyncio.Event()
+        release = asyncio.Event()
+
+        async def hold_send(**kwargs):
+            sending.set()
+            await release.wait()
+            return SimpleNamespace(id=50001)
+
+        channel.send.side_effect = hold_send
+        first_attempt = asyncio.create_task(leaderboard.sender.send_weekly_leaderboard(bot))
+        try:
+            await asyncio.wait_for(sending.wait(), timeout=5)
+            await leaderboard.sender.send_weekly_leaderboard(bot)
+        finally:
+            release.set()
+            await first_attempt
+
+    asyncio.run(run())
+    channel.send.assert_awaited_once()
+    assert leaderboard.result().message_id == 50001
+    assert leaderboard.wins() == [8, 0, 0, 0]
+
+
+def test_weekly_leaderboard_restart_retries_an_expired_delivery_lease(weekly_leaderboard):
+    leaderboard = weekly_leaderboard
+    assert leaderboard.service.record_weekly_leaderboard()
+    assert leaderboard.service.claim_weekly_leaderboard_announcement(leaderboard.week) is not None
+    bot, channel = weekly_leaderboard_discord()
+
+    asyncio.run(leaderboard.sender.send_weekly_leaderboard(bot))
+    channel.send.assert_not_awaited()
+
+    with leaderboard.engine.begin() as connection:
+        connection.execute(text("""
+            UPDATE weekly_leaderboard_results
+            SET lease_until = now() - interval '1 second' WHERE week_start = :week
+        """), {"week": leaderboard.week})
+
+    asyncio.run(leaderboard.sender.send_weekly_leaderboard(bot))
+    channel.send.assert_awaited_once()
+    assert leaderboard.result().message_id == 50001
+    assert leaderboard.result().lease_until is None
+    assert leaderboard.wins() == [8, 0, 0, 0]
+
+
+def test_weekly_leaderboard_records_empty_week_without_awarding_wins(weekly_leaderboard):
+    leaderboard = weekly_leaderboard
+    with leaderboard.engine.begin() as connection:
+        connection.execute(text("DELETE FROM wallet"))
+    bot, channel = weekly_leaderboard_discord()
+
+    asyncio.run(leaderboard.sender.send_weekly_leaderboard(bot))
+    asyncio.run(leaderboard.sender.send_weekly_leaderboard(bot))
+
+    channel.send.assert_awaited_once()
+    assert leaderboard.result().standings == []
+    assert leaderboard.result().message_id == 50001
+    assert leaderboard.wins() == [7, 0, 0, 0]
+
+
+def test_weekly_leaderboard_migration_preserves_stats_and_skips_the_cutover_week(database, monkeypatch):
+    from models.users_model import User, UserStats, Wallet, WeeklyLeaderboardResult
+
+    engine, directory = database
+    config = Config(str(ROOT / "alembic.ini"))
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0005")
+
+    sessions = sessionmaker(bind=engine)
+    with sessions.begin() as session:
+        session.add(User(
+            user_id=91001, user_name="Existing Leader", joined=datetime(2040, 1, 1),
+            wallet=Wallet(gold=500), user_stats=UserStats(weekly_rank1_count=7),
+        ))
+
+    migrate.upgrade_database(engine)
+    assert values(engine, "SELECT version_num FROM alembic_version") == [APP_REVISION]
+    archive, = directory.glob("veyra-pre-migration-*.dump")
+    migrate.upgrade_database(engine)
+    assert list(directory.glob("veyra-pre-migration-*.dump")) == [archive]
+    with engine.connect() as connection:
+        config.attributes["connection"] = connection
+        command.check(config)
+
+    isolate_service_imports(monkeypatch)
+    from services import leaderboard_services
+
+    monkeypatch.setattr(leaderboard_services, "Session", sessions)
+    with sessions() as session:
+        migration_week = session.scalars(select(WeeklyLeaderboardResult)).one()
+        assert migration_week.week_start.weekday() == 6
+        assert migration_week.standings is None
+        monkeypatch.setattr(leaderboard_services, "today", lambda: migration_week.week_start + timedelta(days=6))
+
+    assert not leaderboard_services.record_weekly_leaderboard()
+    assert leaderboard_services.list_pending_leaderboard_weeks() == []
+    assert values(engine, "SELECT weekly_rank1_count FROM user_stats") == [7]
+
+
+@pytest.fixture
 def energy_recovery(database, monkeypatch):
     from models.users_model import User
 

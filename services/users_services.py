@@ -167,24 +167,26 @@ def inc_races_won(user_id: int, amount: int = 1) -> None:
         session.commit()
 
 
-def inc_top_leaderboard(user_id: int, amount: int = 1) -> None:
+def inc_top_leaderboard(user_id: int, amount: int = 1, *, session=None) -> None:
     """Increment the count of weekly leaderboard #1 placements.
 
     Args:
         user_id: Discord user id.
         amount: Increment amount.
+        session: Optional transaction owned by the caller.
     """
-    with Session() as session:
-        ensure_user_stats(session, user_id)
-        session.execute(
+    with (Session() if session is None else nullcontext(session)) as db_session:
+        ensure_user_stats(db_session, user_id)
+        db_session.execute(
             update(UserStats)
             .where(UserStats.user_id == user_id)
             .values(
-                weekly_rank1_count=UserStats.weekly_rank1_count + amount,
+                weekly_rank1_count=func.coalesce(UserStats.weekly_rank1_count, 0) + amount,
                 updated_at=func.now(),
             )
         )
-        session.commit()
+        if session is None:
+            db_session.commit()
 
 
 def get_user_profile(user_id: int) -> dict:

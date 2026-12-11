@@ -28,8 +28,6 @@ scheduler = AsyncIOScheduler(
 
 # Run every day at 00:00 (midnight)
 midnight_trigger = CronTrigger(hour=0, minute=0, timezone=timezone("UTC"))
-# Weekly leaderboard — Sunday 00:00 (UTC)
-weekly_trigger = CronTrigger(day_of_week="sun", hour=0, minute=0, timezone=timezone("UTC"))
 
 def schedule_jobs(bot):
     """Registers all recurring background jobs."""
@@ -47,10 +45,12 @@ def schedule_jobs(bot):
         trigger=midnight_trigger,
         replace_existing=True,
     )
+    # The job records one result per Sunday UTC and retries pending posts every minute.
     scheduler.add_job(
         send_weekly_leaderboard,
         id="send_weekly_leaderboard",
-        trigger=weekly_trigger,
+        trigger=CronTrigger(minute="*", timezone=timezone("UTC")),
+        next_run_time=datetime.now(timezone("UTC")),
         args=[bot],
         replace_existing=True,
     )

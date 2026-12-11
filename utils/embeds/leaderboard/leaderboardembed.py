@@ -1,7 +1,6 @@
 import discord
 
 from services.economy_services import get_richest_users
-from services.users_services import inc_top_leaderboard
 
 from utils.emotes import GOLD_EMOJI
 
@@ -25,7 +24,7 @@ async def gold_leaderboard_embed(bot):
 
     return embed
 
-async def weekly_gold_leaderboard(bot):
+async def weekly_gold_leaderboard(bot, standings):
     embed = discord.Embed(
         title="👑 Weekly Gold Overlords",
         description="Each coin, a story. Each name, a legend. Here stand the three who ruled Veyra’s economy this week.",
@@ -38,17 +37,14 @@ async def weekly_gold_leaderboard(bot):
         3: ("🥉", "The bronze grinder who clawed their way to glory.")
     }
 
-    rich_users = get_richest_users(3)
-    for i, wallet in enumerate(rich_users, start=1):
-        user = await bot.fetch_user(wallet.user_id)
+    for i, entry in enumerate(standings, start=1):
+        user = await bot.fetch_user(entry["user_id"])
         medal, tagline = medals.get(i, ("💰", "A true gold hoarder."))
-
-        if i == 1:
-            inc_top_leaderboard(wallet.user_id)
+        gold = entry["gold"]
 
         embed.add_field(
             name=f"{medal} #{i} — {user.name}",
-            value=f"{GOLD_EMOJI} {wallet.gold:,}\n*{tagline}*",
+            value=f"{GOLD_EMOJI} {gold:,}\n*{tagline}*",
             inline=False
         )
         if i < 3:

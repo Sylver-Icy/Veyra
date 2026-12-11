@@ -1,4 +1,5 @@
 import logging
+from contextlib import nullcontext
 from sqlalchemy import update
 
 from database.sessionmaker import Session
@@ -334,19 +335,20 @@ def remove_chips(user_id: int, amount: int, session=None):
         if owns_session:
             session.close()
 
-def get_richest_users(limit: int = 10):
+def get_richest_users(limit: int = 10, *, session=None):
     """
     Fetch the richest users by gold balance.
 
     Args:
         limit (int): Maximum number of users to return
+        session: Optional caller-owned database session
 
     Returns:
         list[Wallet]: Wallets ordered by gold descending
     """
-    with Session() as session:
+    with (Session() if session is None else nullcontext(session)) as db_session:
         return (
-            session.query(Wallet)
+            db_session.query(Wallet)
             .order_by(Wallet.gold.desc())
             .limit(limit)
             .all()

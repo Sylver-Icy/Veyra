@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, BigInteger, String, Integer, SmallInteger, TIMESTAMP, Boolean, PrimaryKeyConstraint, Text, func, CheckConstraint, Index, ForeignKeyConstraint
+from sqlalchemy import Column, ForeignKey, BigInteger, String, Integer, SmallInteger, Date, TIMESTAMP, Boolean, PrimaryKeyConstraint, Text, func, CheckConstraint, Index, ForeignKeyConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import declarative_base, relationship
 
@@ -73,6 +73,18 @@ class UserStats(Base):
     updated_at = Column(TIMESTAMP, default=func.now())
 
     user = relationship("User", back_populates="user_stats")
+
+
+class WeeklyLeaderboardResult(Base):
+    __tablename__ = 'weekly_leaderboard_results'
+    __table_args__ = (
+        CheckConstraint('EXTRACT(DOW FROM week_start) = 0', name='weekly_leaderboard_sunday_check'),
+    )
+
+    week_start = Column(Date, primary_key=True)
+    standings = Column(JSONB(none_as_null=True), nullable=True)  # NULL marks the migration week.
+    message_id = Column(BigInteger, nullable=True)
+    lease_until = Column(TIMESTAMP(timezone=True), nullable=True)
 
 
 class GameEvent(Base):
