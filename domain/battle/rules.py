@@ -46,6 +46,9 @@ def queue_bet_validation(min_bet: int, max_bet: int) -> bool:
     if not isinstance(min_bet, int) or not isinstance(max_bet, int):
         return False
 
+    if min_bet == max_bet == 0:
+        return True
+
     if min_bet < 1:
         return False
 

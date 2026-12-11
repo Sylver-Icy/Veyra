@@ -165,28 +165,10 @@ class Battle(commands.Cog):
 
         await start_campaign_battle(ctx, ctx.author, delay)
 
-    @commands.slash_command(description="Enter the PvP queue and get matched automatically.")
-    async def open_to_battle(
-        self,
-        ctx,
-        min_bet: int = Option(
-            int,
-            description="Minimum bet you are willing to battle on",
-            min_value = 10,
-            max_value = 1000,
-            required=True
-        ),
-        max_bet: int = Option(
-            int,
-            description="Max bet you are willing to battle one",
-            min_value = 10,
-            max_value = 10000,
-            required=True
-        )
-
-    ):
-        """Join the PvP matchmaking queue within a chosen bet range."""
-        result = await try_to_start_battle_queue(ctx, ctx.author.id, min_bet, max_bet)
+    @commands.slash_command(description="Enter the free PvP matchmaking queue.")
+    async def open_to_battle(self, ctx):
+        """Join the free PvP matchmaking queue."""
+        result = await try_to_start_battle_queue(ctx, ctx.author.id, 0, 0)
         if result and not ctx.response.is_done():
             await ctx.respond(result)
 

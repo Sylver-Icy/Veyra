@@ -14,18 +14,19 @@ class BattleRequestView(View):
         if interaction.user.id != self.target.id:
             await interaction.response.send_message("You can't accept someone else's challenge!", ephemeral=True)
             return
-        if self.bet_amount > check_wallet(self.target.id):
-            await interaction.response.send_message("You don't have enough gold to accept this. Aborting challenge.")
-            self.accepted = False
-            for child in self.children:
-                child.disabled = True
-            await interaction.response.edit_message(
-            content="❌ Challenge aborted coz of insuffiecient balance.",
-            view=self
-        )
-        self.stop()
-        #accept the challange only if target has enough gold
-        remove_gold(self.target.id, self.bet_amount) #deduct the gold amount for pot
+        if self.bet_amount != 0:
+            if self.bet_amount > check_wallet(self.target.id):
+                await interaction.response.send_message("You don't have enough gold to accept this. Aborting challenge.")
+                self.accepted = False
+                for child in self.children:
+                    child.disabled = True
+                await interaction.response.edit_message(
+                    content="❌ Challenge aborted coz of insuffiecient balance.",
+                    view=self
+                )
+            self.stop()
+            #accept the challange only if target has enough gold
+            remove_gold(self.target.id, self.bet_amount) #deduct the gold amount for pot
         self.accepted = True
         for child in self.children:
             child.disabled = True

@@ -65,14 +65,16 @@ class SettlementService:
             return SettlementResult(winner_name=None, loser_name=None, both_dead=True)
 
         if p1.hp <= 0:
-            _add_gold(target_id, int((bet * 2) * 0.9))
+            if bet != 0:
+                _add_gold(target_id, int((bet * 2) * 0.9))
             _inc_battles_won(target_id)
             _update_quest_progress(target_id, "BATTLE_WIN", 1)
             _update_quest_progress(target_id, "BATTLE_WIN_STREAK", 1)
             _decrease_quest_progress(challenger_id, "BATTLE_WIN_STREAK")
             return SettlementResult(winner_name=target_name, loser_name=challenger_name)
 
-        _add_gold(challenger_id, int((bet * 2) * 0.9))
+        if bet != 0:
+            _add_gold(challenger_id, int((bet * 2) * 0.9))
         _inc_battles_won(challenger_id)
         _update_quest_progress(challenger_id, "BATTLE_WIN", 1)
         _update_quest_progress(challenger_id, "BATTLE_WIN_STREAK", 1)

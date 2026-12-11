@@ -1,25 +1,36 @@
 """Opt-in tests that own and clean up their PostgreSQL cluster."""
 
+import asyncio
 import os
 import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import ModuleType, SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from discord import Bot
 from psycopg2 import connect, sql
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import URL
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import sessionmaker
 
 from database import backup, migrate
 
 
 ROOT = Path(__file__).resolve().parents[2]
+APP_REVISION = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini"))).get_current_head()
+TEST_UPGRADE_REVISION = "test_upgrade"
 CLUSTER_ROLE = "veyra_test_admin"
 TEST_ROLE = "veyra_test"
 TEST_PASSWORD = "synthetic password @ : % \\"
@@ -107,11 +118,11 @@ def values(engine, statement):
 def deploy_pending_revision(tmp_path, monkeypatch, *, fails=False):
     revisions = tmp_path / "migrations"
     shutil.copytree(ROOT / "migrations", revisions, ignore=shutil.ignore_patterns("__pycache__"))
-    filename = revisions / "versions" / "0002_test_upgrade.py"
+    filename = revisions / "versions" / f"{TEST_UPGRADE_REVISION}.py"
     filename.write_text(
         "from alembic import op\n"
-        "revision = '0002'\n"
-        "down_revision = '0001'\n"
+        f"revision = {TEST_UPGRADE_REVISION!r}\n"
+        f"down_revision = {APP_REVISION!r}\n"
         "def upgrade():\n"
         "    op.execute('ALTER TABLE synthetic_progress ADD COLUMN upgraded boolean DEFAULT true')\n"
         + ("    op.execute('SELECT 1 / 0')\n" if fails else "")
@@ -158,7 +169,7 @@ asyncio.run(start())
         )
         assert result.returncode == 0, result.stderr
         assert "Loaded 14/14 required cogs" in result.stdout
-        assert values(engine, "SELECT version_num FROM alembic_version") == ["0001"]
+        assert values(engine, "SELECT version_num FROM alembic_version") == [APP_REVISION]
         assert values(engine, "SELECT count(*) FROM items") == [55]
         assert values(engine, "SELECT count(*) FROM upgrade_definitions") == [22]
         assert values(engine, "SELECT user_name FROM users WHERE user_id = 91001") == ["Synthetic Player"]
@@ -182,7 +193,7 @@ def test_existing_upgrade_backs_up_once_and_restores_old_revision(database, monk
 
     archive, = directory.glob("veyra-pre-migration-*.dump")
     assert archive.stat().st_mode & 0o077 == 0
-    assert values(engine, "SELECT version_num FROM alembic_version") == ["0002"]
+    assert values(engine, "SELECT version_num FROM alembic_version") == [TEST_UPGRADE_REVISION]
     assert values(engine, "SELECT upgraded FROM synthetic_progress") == [True]
     migrate.upgrade_database(engine)
     assert list(directory.glob("*.dump")) == [archive]
@@ -191,7 +202,7 @@ def test_existing_upgrade_backs_up_once_and_restores_old_revision(database, monk
     assert target.startswith("veyra_restore_") and target != engine.url.database
     restored = create_engine(engine.url.set(database=target))
     try:
-        assert values(restored, "SELECT version_num FROM alembic_version") == ["0001"]
+        assert values(restored, "SELECT version_num FROM alembic_version") == [APP_REVISION]
         assert values(restored, "SELECT score FROM synthetic_progress") == [317]
         assert values(restored, """
             SELECT column_name FROM information_schema.columns WHERE table_name = 'synthetic_progress'
@@ -223,7 +234,7 @@ def test_backup_failure_keeps_old_revision(database, monkeypatch, tmp_path, brok
     with pytest.raises(migrate.MigrationError, match="verified pre-migration backup"):
         migrate.upgrade_database(engine)
     assert not list(directory.iterdir())
-    assert values(engine, "SELECT version_num FROM alembic_version") == ["0001"]
+    assert values(engine, "SELECT version_num FROM alembic_version") == [APP_REVISION]
     assert values(engine, "SELECT score FROM synthetic_progress") == [317]
 
 
@@ -238,7 +249,7 @@ def test_failed_migration_rolls_back_and_keeps_verified_archive(database, monkey
 
     archive, = directory.glob("veyra-pre-migration-*.dump")
     backup._verify_archive(archive)
-    assert values(engine, "SELECT version_num FROM alembic_version") == ["0001"]
+    assert values(engine, "SELECT version_num FROM alembic_version") == [APP_REVISION]
     assert values(engine, """
         SELECT column_name FROM information_schema.columns WHERE table_name = 'synthetic_progress'
     """) == ["score"]
@@ -252,7 +263,163 @@ def test_unversioned_database_with_objects_is_backed_up(database):
     migrate.upgrade_database(engine)
 
     assert len(list(directory.glob("veyra-pre-migration-*.dump"))) == 1
-    assert values(engine, "SELECT version_num FROM alembic_version") == ["0001"]
+    assert values(engine, "SELECT version_num FROM alembic_version") == [APP_REVISION]
+
+
+def test_queue_migration_accepts_zero_stakes_and_preserves_existing_entries(database):
+    from models.users_model import BattleQueue, User
+
+    engine, _ = database
+    config = Config(str(ROOT / "alembic.ini"))
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0001")
+
+    sessions = sessionmaker(bind=engine)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    with sessions.begin() as session:
+        session.add_all([
+            User(user_id=91001, user_name="Wagered Player", joined=now),
+            User(user_id=91002, user_name="Free Player", joined=now),
+            BattleQueue(user_id=91001, min_bet=10, max_bet=100),
+        ])
+    with pytest.raises(IntegrityError, match="battle_queue_min_bet_check"), sessions.begin() as session:
+        session.add(BattleQueue(user_id=91002, min_bet=0, max_bet=0))
+
+    migrate.upgrade_database(engine)
+
+    with sessions.begin() as session:
+        session.add(BattleQueue(user_id=91002, min_bet=0, max_bet=0))
+    with sessions() as session:
+        ranges = session.execute(
+            select(BattleQueue.min_bet, BattleQueue.max_bet).order_by(BattleQueue.user_id)
+        ).all()
+        assert ranges == [(10, 100), (0, 0)]
+
+    for min_bet, max_bet in [(0, 100), (-10, 0)]:
+        with pytest.raises(IntegrityError, match="battle_queue_min_bet_check"), sessions.begin() as session:
+            entry = session.get(BattleQueue, 91002)
+            entry.min_bet = min_bet
+            entry.max_bet = max_bet
+
+
+@pytest.mark.parametrize(
+    ("bet", "winner_index", "starting_gold"),
+    [
+        pytest.param(0, 0, 0, id="free-challenger-wins"),
+        pytest.param(0, 1, 250, id="free-target-wins"),
+        pytest.param(100, 0, 500, id="wagered-challenger-wins"),
+        pytest.param(100, 1, 500, id="wagered-target-wins"),
+    ],
+)
+def test_pvp_wallets_wins_and_quests(database, monkeypatch, bet, winner_index, starting_gold):
+    from domain.quests.rules import get_quest_by_id
+    from models.users_model import BattleQueue, User, UserQuest, UserStats, Wallet
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+
+    # Isolate service imports from the configured database and its item catalog.
+    database_module = ModuleType("database.sessionmaker")
+    catalog = Mock()
+    catalog.query.return_value.all.return_value = []
+    database_module.Session = lambda: nullcontext(catalog)
+    database_module.engine = object()
+    monkeypatch.setitem(sys.modules, "database.sessionmaker", database_module)
+
+    from cogs.battle import Battle
+    from services import economy_services, quest_services, users_services
+    from services.battle import battle_queue, battle_simulation, loadout_services
+
+    for module in (economy_services, quest_services, users_services, battle_queue, loadout_services):
+        monkeypatch.setattr(module, "Session", sessions)
+
+    challenger, target = (
+        SimpleNamespace(id=user_id, name=name, mention=f"<@{user_id}>", send=AsyncMock())
+        for user_id, name in [(91001, "Challenger"), (91002, "Target")]
+    )
+    players = (challenger, target)
+    winner, loser = players[winner_index], players[1 - winner_index]
+    winner_quest = "battle_warrior" if winner_index == 0 else "battle_streak"
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    with sessions.begin() as session:
+        for player in players:
+            quest_id = winner_quest if player is winner else "battle_streak"
+            progress = 0 if player is winner else 2
+            session.add_all([
+                User(user_id=player.id, user_name=player.name, joined=now),
+                Wallet(user_id=player.id, gold=starting_gold),
+                UserStats(user_id=player.id),
+                UserQuest(
+                    user_id=player.id, quest_id=quest_id, progress=progress,
+                    target=get_quest_by_id(quest_id)["target"], expires_at=now + timedelta(days=1),
+                ),
+            ])
+
+    def balances():
+        with sessions() as session:
+            return [session.get(Wallet, player.id).gold for player in players]
+
+    async def finish_battle(*, session, finalizer, **kwargs):
+        assert balances() == [starting_gold - bet, starting_gold - bet]
+        losing_fighter = session.p2 if winner_index == 0 else session.p1
+        losing_fighter.hp = 0
+        await finalizer(session.get_result_state())
+
+    runner = AsyncMock(side_effect=finish_battle)
+    monkeypatch.setattr(battle_simulation, "_run_battle_session", runner)
+
+    async def respond(*args, view=None, **kwargs):
+        if view is not None:
+            accept = next(child for child in view.children if child.label == "Accept")
+            interaction = SimpleNamespace(user=target, response=SimpleNamespace(edit_message=AsyncMock()))
+            await accept.callback(interaction)
+            assert view.accepted is True
+
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=99999),
+        fetch_user=AsyncMock(side_effect={player.id: player for player in players}.__getitem__),
+    )
+    cog = Battle(bot)
+    ctx = SimpleNamespace(
+        author=challenger, bot=bot, channel=SimpleNamespace(id=1, send=AsyncMock()),
+        respond=AsyncMock(side_effect=respond), send=AsyncMock(),
+        response=SimpleNamespace(is_done=lambda: False),
+    )
+
+    async def play():
+        registry = Bot()
+        registry.add_cog(cog)
+        if bet == 0:
+            assert not cog.open_to_battle.options
+            waiting = SimpleNamespace(author=target, response=ctx.response, respond=AsyncMock())
+            await cog.open_to_battle.callback(cog, waiting)
+            with sessions() as session:
+                entry = session.get(BattleQueue, target.id)
+                assert (entry.min_bet, entry.max_bet) == (0, 0)
+            await cog.open_to_battle.callback(cog, ctx)
+            with sessions() as session:
+                assert session.get(BattleQueue, target.id) is None
+        else:
+            assert {option.name for option in cog.battle.options} == {"target", "bet"}
+            await cog.battle.callback(cog, ctx, target, bet)
+
+    asyncio.run(play())
+
+    runner.assert_awaited_once()
+    ctx.channel.send.assert_awaited_once()
+    expected_gold = [starting_gold - bet, starting_gold - bet]
+    if bet:
+        expected_gold[winner_index] += 180
+    assert balances() == expected_gold
+    with sessions() as session:
+        assert session.get(UserStats, winner.id).battles_won == 1
+        assert session.get(UserStats, loser.id).battles_won == 0
+        winner_progress = session.scalar(select(UserQuest.progress).where(UserQuest.user_id == winner.id))
+        loser_progress = session.scalar(select(UserQuest.progress).where(UserQuest.user_id == loser.id))
+        assert winner_progress == 1
+        assert loser_progress == 0
 
 
 def test_manual_backup_and_restore_commands(database):

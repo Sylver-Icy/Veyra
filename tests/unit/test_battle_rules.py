@@ -30,9 +30,11 @@ def test_unknown_labels_fall_back_to_raw_key():
 
 def test_queue_bet_validation_accepts_valid_ranges():
     assert queue_bet_validation(10, 100) is True
+    assert queue_bet_validation(0, 0) is True
 
 
 def test_queue_bet_validation_rejects_bad_ranges():
     assert queue_bet_validation("10", 100) is False
     assert queue_bet_validation(0, 100) is False
+    assert queue_bet_validation(-10, 0) is False
     assert queue_bet_validation(100, 10) is False

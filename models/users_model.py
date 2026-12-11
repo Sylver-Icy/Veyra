@@ -310,7 +310,10 @@ class BattleQueue(Base):
     created_at = Column(TIMESTAMP, server_default=func.now())
 
     __table_args__ = (
-        CheckConstraint('min_bet > 0', name='battle_queue_min_bet_check'),
+        CheckConstraint(
+            'min_bet > 0 OR (min_bet = 0 AND max_bet = 0)',
+            name='battle_queue_min_bet_check',
+        ),
         CheckConstraint('max_bet >= min_bet', name='battle_queue_max_bet_check'),
         Index('idx_battle_queue_bet_range', 'min_bet', 'max_bet'),
     )

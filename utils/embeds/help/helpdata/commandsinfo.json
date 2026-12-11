@@ -226,11 +226,11 @@
   },
   "open_to_battle": {
     "title": "🤝 Open To Battle",
-    "description": "Joins auto-match PvP queue by your selected minimum and maximum bet range.",
-    "usage": "/open_to_battle <min_bet> <max_bet>",
+    "description": "Join the free PvP matchmaking queue.",
+    "usage": "/open_to_battle",
     "category": "Slash • Battle",
     "cooldown": "Queue-limited",
-    "examples": ["/open_to_battle 100 700"],
+    "examples": ["/open_to_battle"],
     "notes": "For battle fundamentals and matchup logic, use `/details battle`."
   },
   "smelt": {
