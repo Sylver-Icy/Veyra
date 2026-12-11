@@ -13,7 +13,7 @@ class UsableItemHandler:
 
     @classmethod
     def register(cls, name: str, *, uses_session: bool = False):
-        """Register an item handler that can opt into the consumption transaction."""
+        """Register a handler. Session-aware handlers return the message and any new level."""
         def decorator(func):
             cls.handlers[name.lower()] = func, uses_session
             return func
@@ -27,14 +27,14 @@ class UsableItemHandler:
 @UsableItemHandler.register("Potion of EXP", uses_session=True)
 def use_potion_of_exp(user_id: int, *, session):
     from services.exp_services import give_exp
-    give_exp(session, user_id, 500)
-    return "You drank a Potion of EXP and gained 500 EXP!"
+    new_level = give_exp(session, user_id, 500)
+    return "You drank a Potion of EXP and gained 500 EXP!", new_level
 
 @UsableItemHandler.register("Jar of EXP", uses_session=True)
 def use_jar_of_exp(user_id: int, *, session):
     from services.exp_services import give_exp
-    give_exp(session, user_id, 2000)
-    return "You used a Jar of EXP and gained 2000 EXP!"
+    new_level = give_exp(session, user_id, 2000)
+    return "You used a Jar of EXP and gained 2000 EXP!", new_level
 
 @UsableItemHandler.register("Bag of Gold")
 def use_bag_of_gold(user_id: int):

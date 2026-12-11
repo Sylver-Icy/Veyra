@@ -30,6 +30,7 @@ from services.item_services import lookup_item_sources
 
 from domain.battle.gear_shards import is_account_bound_shard_item
 
+from utils.chatexp import announce_level_up
 from utils.itemname_to_id import get_item_id_safe
 from utils.custom_errors import NotEnoughItemError
 
@@ -192,8 +193,9 @@ class Inventory(commands.Cog):
         item_id, sugestions = get_item_id_safe(item_name)
         if item_id:
             try:
-                result = use_item(ctx.author.id, item_id)
-                await ctx.send(result)
+                message, new_level = use_item(ctx.author.id, item_id)
+                await ctx.send(message)
+                await announce_level_up(ctx.send, ctx.author, new_level)
                 return
             except NotEnoughItemError:
                 await ctx.send (f"You don't have any {item_name.capitalize()}. Can't use!")

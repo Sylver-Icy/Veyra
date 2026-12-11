@@ -81,13 +81,14 @@ def grant_quest_rewards(user_id: int, quest_id: str, session):
     Distribute all rewards for a completed quest.
 
     Use the claim transaction for every grant and propagate any failure.
-    Returns the granted reward definitions for display.
+    Return the reward definitions and any new level for display after commit.
     """
     quest_config = get_quest_by_id(quest_id)
     if not quest_config:
         raise ValueError(f"Unknown quest definition: {quest_id}")
 
     rewards = quest_config["reward"]
+    new_level = None
     for reward in rewards:
         reward_type = reward["type"]
         amount = reward["amount"]
@@ -98,20 +99,20 @@ def grant_quest_rewards(user_id: int, quest_id: str, session):
             add_gold(user_id, amount, session=session)
         elif reward_type == "xp":
             from services.exp_services import give_exp
-            give_exp(session, user_id, amount)
+            new_level = give_exp(session, user_id, amount) or new_level
         elif reward_type == "item":
             give_item(user_id, reward["item_id"], amount, overflow=True, session=session)
         else:
             raise ValueError(f"Unknown reward type {reward_type} for quest {quest_id}")
 
-    return rewards
+    return rewards, new_level
 
 
 def claim_quest_rewards(session, user_id: int, quest_row_id: int):
     """Claim the selected quest, holding its row lock until the caller commits.
 
     The caller owns the transaction and must roll it back if any grant fails.
-    Returns (granted_rewards_list, quest) on success or (None, None) if unavailable.
+    Return the granted rewards and any new level, or (None, None) if unavailable.
     """
     quest = (
         session.query(UserQuest)
@@ -127,10 +128,10 @@ def claim_quest_rewards(session, user_id: int, quest_row_id: int):
     if not quest:
         return None, None
 
-    granted = grant_quest_rewards(user_id, quest.quest_id, session)
+    granted, new_level = grant_quest_rewards(user_id, quest.quest_id, session)
     quest.rewards_claimed = True
     session.flush()
-    return granted, quest
+    return granted, new_level
 
 
 def skip_quest(session, user_id: int):

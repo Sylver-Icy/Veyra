@@ -319,21 +319,22 @@ def get_item_details(user_id, item_id: int):
         item_details['amount_owned'] = user_inv.item_quantity if user_inv else 0
     return build_item_info_embed(item_details)
 
-def use_item(user_id: int, item_id: int):
+def use_item(user_id: int, item_id: int) -> tuple[str, int | None]:
+    """Return the item-use message and any committed new level."""
     from utils.usable_items import UsableItemHandler
 
     with Session() as session:
         try:
             item = session.get(Items, item_id)
             if not item:
-                return "That item doesn't exist."
+                return "That item doesn't exist.", None
 
             if not item.item_usable:
-                return f"{item.item_name} can’t be used."
+                return f"{item.item_name} can’t be used.", None
 
             registration = UsableItemHandler.get_handler(item.item_name)
             if registration is None:
-                return f"{item.item_name} is marked as usable but has no handler (dev issue)."
+                return f"{item.item_name} is marked as usable but has no handler (dev issue).", None
 
             handler, uses_session = registration
             if uses_session:
@@ -341,18 +342,18 @@ def use_item(user_id: int, item_id: int):
                 if session.get(User, user_id, with_for_update={"key_share": True}) is None:
                     raise UserNotFoundError(user_id)
                 take_items_bulk(user_id, {item.item_id: 1}, session)
-                result = handler(user_id, session=session)
+                message, new_level = handler(user_id, session=session)
             else:
                 take_item(user_id, item.item_id, 1, session=session)
-                result = handler(user_id)
+                message, new_level = handler(user_id), None
 
             session.commit()
 
-            return result
+            return message, new_level
 
         except NotEnoughItemError:
             session.rollback()
-            return f"You don't have any {item.item_name} left...."
+            return f"You don't have any {item.item_name} left....", None
 
         except Exception:
             session.rollback()

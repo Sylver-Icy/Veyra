@@ -9,6 +9,7 @@ import asyncio
 
 from utils.solver import init_wordle, update_wordle, build_state_from_history,suggest_next_guess
 from utils.global_sessions_registry import sessions
+from utils.chatexp import announce_level_up
 from utils.custom_errors import VeyraError,WrongInputError
 from utils.embeds.questembed import create_quest_embed, create_quest_complete_embed
 
@@ -101,7 +102,7 @@ class ClaimRewardView(discord.ui.View):
 
         try:
             with Session.begin() as session:
-                granted, _ = claim_quest_rewards(session, self.user_id, self.quest_row_id)
+                granted, new_level = claim_quest_rewards(session, self.user_id, self.quest_row_id)
         except Exception:
             logger.exception("Failed to claim quest %s for user %s", self.quest_row_id, self.user_id)
             await interaction.response.send_message(
@@ -116,6 +117,7 @@ class ClaimRewardView(discord.ui.View):
         embed = create_quest_complete_embed(self.quest_config, granted)
         self.stop()
         await interaction.response.edit_message(embed=embed, view=None)
+        await announce_level_up(interaction.followup.send, interaction.user, new_level)
 
 
 class NewQuestView(discord.ui.View):

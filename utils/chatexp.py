@@ -1,8 +1,11 @@
+import logging
 from datetime import datetime, timezone
 import random
 
 from services.exp_services import add_exp
 from services.response_services import create_response
+
+logger = logging.getLogger(__name__)
 on_cooldown = {}  # A dictionary to store users on cooldown
 
 async def chatexp(ctx):
@@ -21,17 +24,17 @@ async def chatexp(ctx):
     on_cooldown[user_id] = now  # Starts the cooldown till next exp gainp
 
 async def add_exp_with_announcement(ctx, user_id, amount):
-    leveled_up = await add_exp(user_id, amount)
+    new_level = await add_exp(user_id, amount)
+    await announce_level_up(ctx.send, ctx.author, new_level)
+    return new_level
 
-    if leveled_up:
+
+async def announce_level_up(send, user, new_level: int | None) -> None:
+    """Send feedback for a level already committed by the caller."""
+    if new_level is None:
         return
-        await ctx.send(
-            create_response(
-                "level_up",
-                1,
-                user=ctx.author.mention,
-                level=leveled_up
-            )
-        )
 
-    return leveled_up
+    try:
+        await send(create_response("level_up", 1, user=user.mention, level=new_level))
+    except Exception:
+        logger.exception("Failed to send level-up notification for user %s at level %s", user.id, new_level)

@@ -1143,13 +1143,16 @@ def item_use(database, monkeypatch):
                 ).all()),
             }
 
-    def use(item_name):
+    def use(item_name, *, send=None):
         async def invoke():
-            ctx = SimpleNamespace(author=SimpleNamespace(id=user_id), send=AsyncMock())
+            ctx = SimpleNamespace(
+                author=SimpleNamespace(id=user_id, mention=f"<@{user_id}>"),
+                send=send if send is not None else AsyncMock(),
+            )
             cog = inventory.Inventory(None)
             await cog.use.callback(cog, ctx, item_name=item_name)
-            ctx.send.assert_awaited_once()
-            return ctx.send.await_args.args[0]
+            ctx.send.assert_awaited()
+            return ctx.send.await_args_list[0].args[0]
 
         return asyncio.run(invoke())
 
@@ -1168,7 +1171,7 @@ def exp_item_use(request, item_use):
     item_id, item_name, amount, level, referral, response = request.param
     return SimpleNamespace(
         items=item_use, item_id=item_id, amount=amount,
-        use=lambda: item_use.use(item_name), response=response,
+        use=lambda send=None: item_use.use(item_name, send=send), response=response,
         progression={"exp": 100 + amount, "level": level, "energy": 35, "referral": referral},
         shortage=f"You don't have any {item_name} left....",
     )
@@ -1201,9 +1204,11 @@ def test_exp_item_use_rolls_back_failed_write_and_can_retry(exp_item_use, table,
     with case.items.engine.begin() as connection:
         connection.execute(text(f"ALTER TABLE {table} ADD CONSTRAINT reject_exp_item_use CHECK ({check})"))
 
+    send = AsyncMock()
     with pytest.raises(IntegrityError, match="reject_exp_item_use"):
-        case.use()
+        case.use(send=send)
 
+    send.assert_not_awaited()
     assert case.items.state() == starting
 
     with case.items.engine.begin() as connection:
@@ -1236,8 +1241,36 @@ def test_exp_item_use_below_next_level_preserves_energy(exp_item_use):
         user.level = 22
     starting = case.items.state()
 
-    assert case.use() == case.response
+    send = AsyncMock()
+    assert case.use(send=send) == case.response
+    send.assert_awaited_once_with(case.response)
     assert case.items.state() == starting | {"exp": 48000 + case.amount, "inventory": {}}
+
+
+@pytest.mark.parametrize("notification_fails", [False, True], ids=["delivered", "send-fails"])
+def test_exp_item_level_notification_follows_commit(exp_item_use, notification_fails, caplog):
+    case = exp_item_use
+    case.items.stock(case.item_id)
+    expected = case.items.state() | case.progression | {"inventory": {}}
+    states_during_announcement = []
+
+    async def send_message(message):
+        if message != case.response:
+            states_during_announcement.append(case.items.state())
+            if notification_fails:
+                raise RuntimeError("Injected Discord notification failure")
+
+    send = AsyncMock(side_effect=send_message)
+    assert case.use(send=send) == case.response
+
+    assert send.await_count == 2
+    announcement = send.await_args_list[1].args[0]
+    assert f"<@{case.items.user_id}>" in announcement
+    assert str(case.progression["level"]) in announcement
+    assert states_during_announcement == [expected]
+    assert case.items.state() == expected
+    if notification_fails:
+        assert "Failed to send level-up notification" in caplog.text
 
 
 def test_use_bag_of_gold_still_uses_its_existing_handler(item_use):
@@ -1246,6 +1279,70 @@ def test_use_bag_of_gold_still_uses_its_existing_handler(item_use):
 
     assert "found 100" in item_use.use("Bag of Gold")
     assert item_use.state() == starting | {"gold": 150, "inventory": {}}
+
+
+@pytest.mark.parametrize("source", ["chat", "command"])
+@pytest.mark.parametrize("outcome", ["level-up", "below-threshold", "commit-fails", "send-fails"])
+def test_chat_and_command_level_notifications_follow_commit(item_use, monkeypatch, source, outcome, caplog):
+    from cogs import exp as exp_cog
+    from models.users_model import User
+    from utils import chatexp
+
+    monkeypatch.setattr(chatexp, "on_cooldown", {})
+    monkeypatch.setattr(exp_cog, "user_cooldowns", {})
+    monkeypatch.setattr(exp_cog, "add_friendship", Mock())
+    monkeypatch.setattr(chatexp.random, "randint", lambda low, high: high)
+
+    amount = 2 if source == "chat" else 20
+    user_id = item_use.user_id
+    crosses_threshold = outcome != "below-threshold"
+    with item_use.sessions.begin() as session:
+        user = session.get(User, user_id)
+        user.exp = 600 - amount if crosses_threshold else 400
+        user.level = 4
+
+    starting = item_use.state()
+    expected = starting | {"exp": starting["exp"] + amount}
+    if crosses_threshold:
+        expected |= {"level": 5, "energy": 35, "referral": True}
+    states_during_announcement = []
+
+    async def send_message(message):
+        states_during_announcement.append(item_use.state())
+        if outcome == "send-fails":
+            raise RuntimeError("Injected Discord notification failure")
+
+    if outcome == "commit-fails":
+        def fail_commit(session):
+            raise RuntimeError("Injected EXP commit failure")
+
+        event.listen(item_use.sessions, "before_commit", fail_commit, once=True)
+
+    author = SimpleNamespace(id=user_id, mention=f"<@{user_id}>", bot=False)
+    ctx = SimpleNamespace(author=author, send=AsyncMock(side_effect=send_message))
+    grant = chatexp.chatexp if source == "chat" else exp_cog.Exp(None).on_command_completion
+
+    async def run():
+        await grant(ctx)
+        await grant(ctx)  # The existing cooldown still applies.
+
+    asyncio.run(run())
+
+    if outcome == "commit-fails":
+        assert item_use.state() == starting
+        ctx.send.assert_not_awaited()
+    else:
+        assert item_use.state() == expected
+        if crosses_threshold:
+            ctx.send.assert_awaited_once()
+            announcement = ctx.send.await_args.args[0]
+            assert author.mention in announcement
+            assert "5" in announcement
+            assert states_during_announcement == [expected]
+        else:
+            ctx.send.assert_not_awaited()
+        if outcome == "send-fails":
+            assert "Failed to send level-up notification" in caplog.text
 
 
 @pytest.fixture
@@ -1296,9 +1393,14 @@ def quest_claim(database, monkeypatch):
         await cog.quest.callback(cog, ctx)
         return ctx.respond.await_args.kwargs["view"]
 
-    async def click(view):
+    async def click(view, *, notify=None):
         response = SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock())
-        await view.children[0].callback(SimpleNamespace(user=SimpleNamespace(id=user_id), response=response))
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=user_id, mention=f"<@{user_id}>"),
+            response=response,
+            followup=SimpleNamespace(send=notify if notify is not None else AsyncMock()),
+        )
+        await view.children[0].callback(interaction)
         return response
 
     def claim():
@@ -1328,14 +1430,30 @@ def quest_claim(database, monkeypatch):
     )
 
 
-def test_quest_reward_claim_commits_all_rewards_and_progression(quest_claim):
+@pytest.mark.parametrize("notification_fails", [False, True], ids=["delivered", "send-fails"])
+def test_quest_reward_claim_commits_all_rewards_and_progression(quest_claim, notification_fails, caplog):
+    states_during_announcement = []
+
+    async def send_notice(message):
+        states_during_announcement.append(quest_claim.state())
+        if notification_fails:
+            raise RuntimeError("Injected Discord notification failure")
+
+    notify = AsyncMock(side_effect=send_notice)
+
     async def run():
-        return await quest_claim.click(await quest_claim.open_view())
+        return await quest_claim.click(await quest_claim.open_view(), notify=notify)
 
     response = asyncio.run(run())
     response.edit_message.assert_awaited_once()
     assert response.edit_message.await_args.kwargs["embed"].title == "🎉 Quest Complete: Box Addict"
+    notify.assert_awaited_once()
+    assert f"<@{quest_claim.user_id}>" in notify.await_args.args[0]
+    assert "5" in notify.await_args.args[0]
+    assert states_during_announcement == [quest_claim.paid_state]
     assert quest_claim.state() == quest_claim.paid_state
+    if notification_fails:
+        assert "Failed to send level-up notification" in caplog.text
 
 
 def test_concurrent_quest_reward_claims_pay_once_and_only_for_the_displayed_quest(quest_claim):
@@ -1373,13 +1491,15 @@ def test_quest_reward_failure_rolls_back_and_same_button_can_retry(quest_claim, 
 
     async def run():
         view = await quest_claim.open_view()
+        notify = AsyncMock()
         with monkeypatch.context() as patch:
             if failure == "item-grant":
                 patch.setattr(quest_claim.quest_services, "give_item", fail)
             elif failure == "commit":
                 event.listen(quest_claim.sessions, "before_commit", fail, once=True)
-            response = await quest_claim.click(view)
+            response = await quest_claim.click(view, notify=notify)
 
+        notify.assert_not_awaited()
         response.edit_message.assert_not_awaited()
         response.send_message.assert_awaited_once()
         assert response.send_message.await_args.kwargs["ephemeral"] is True
@@ -1390,8 +1510,9 @@ def test_quest_reward_failure_rolls_back_and_same_button_can_retry(quest_claim, 
         if failure == "inventory-constraint":
             with quest_claim.engine.begin() as connection:
                 connection.execute(text("ALTER TABLE inventory DROP CONSTRAINT reject_quest_item"))
-        response = await quest_claim.click(view)
+        response = await quest_claim.click(view, notify=notify)
         response.edit_message.assert_awaited_once()
+        notify.assert_awaited_once()
         assert quest_claim.state() == quest_claim.paid_state
 
     asyncio.run(run())
