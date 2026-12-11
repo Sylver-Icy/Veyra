@@ -2,6 +2,7 @@ import asyncio
 import builtins
 import sys
 from contextlib import nullcontext
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from runpy import run_path
 from types import ModuleType
@@ -9,6 +10,7 @@ from unittest.mock import AsyncMock, Mock, call
 
 import dotenv
 import pytest
+from apscheduler.events import EVENT_JOB_EXECUTED
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from discord.ext import commands
 
@@ -168,6 +170,7 @@ def test_invalid_configuration_stops_startup(setting, value, startup_environment
         pytest.param("sync", "Failed to synchronize slash commands", id="slash-sync-failure"),
         pytest.param("invites", "Failed to cache guild invites", id="invite-cache-failure"),
         pytest.param("lottery", "Failed to post initial lottery announcement", id="lottery-post-failure"),
+        pytest.param("shops", "Daily shop preparation failed", id="shop-preparation-failure"),
     ],
 )
 def test_on_ready_starts_scheduler_once(
@@ -183,8 +186,9 @@ def test_on_ready_starts_scheduler_once(
     setup.start.side_effect = lambda: original_start(paused=True)
     monkeypatch.setattr(scheduler, "start", setup.start)
     monkeypatch.setattr(jobs, "scheduler", scheduler)
-    monkeypatch.setattr(jobs, "update_daily_shop", setup.shop)
-    monkeypatch.setattr(jobs, "update_daily_buyback_shop", setup.buyback)
+    monkeypatch.setattr(jobs, "prepare_daily_shops", setup.shop)
+    if failed_step == "shops":
+        setup.shop.side_effect = [failure, None]
 
     async def post_lottery(bot):
         assert scheduler.running
@@ -218,11 +222,40 @@ def test_on_ready_starts_scheduler_once(
 
             assert scheduler.running
             job_ids = [job.id for job in scheduler.get_jobs()]
-            assert len(job_ids) == len(set(job_ids)) == 11
+            assert len(job_ids) == len(set(job_ids)) == 10
             assert "retry_lottery_results" in job_ids
-            assert setup.mock_calls == [call.shop(), call.buyback(), call.start()]
+            assert setup.mock_calls == [call.start()]
             assert sync.await_count == invite_cache.await_count == 3
             lottery.assert_awaited_once_with(bot)
+
+            shop_job = scheduler.get_job(jobs.DAILY_SHOPS_JOB_ID)
+            assert shop_job.next_run_time <= datetime.now(timezone.utc)
+            if failed_step == "shops":
+                # Run the real worker and prevent other scheduled jobs from running.
+                for job_id in job_ids:
+                    if job_id != shop_job.id:
+                        scheduler.remove_job(job_id)
+                completed_runs = asyncio.Queue()
+                scheduler.add_listener(completed_runs.put_nowait, EVENT_JOB_EXECUTED)
+
+                before_failure = datetime.now(timezone.utc)
+                scheduler.resume()
+                await asyncio.wait_for(completed_runs.get(), timeout=5)
+                setup.shop.assert_called_once_with()
+                retry_at = scheduler.get_job(shop_job.id).next_run_time
+                assert before_failure + timedelta(minutes=1) <= retry_at
+                assert retry_at <= datetime.now(timezone.utc) + timedelta(minutes=1)
+
+                # Advance the retry without waiting a minute.
+                retry_now = datetime.now(timezone.utc)
+                scheduler.modify_job(shop_job.id, next_run_time=retry_now)
+                await asyncio.wait_for(completed_runs.get(), timeout=5)
+                assert setup.shop.call_count == 2
+                tomorrow = retry_now.date() + timedelta(days=1)
+                assert scheduler.get_job(shop_job.id).next_run_time == datetime(
+                    tomorrow.year, tomorrow.month, tomorrow.day, tzinfo=timezone.utc
+                )
+                assert scheduler.running
         finally:
             if scheduler.running:
                 scheduler.shutdown()
@@ -231,7 +264,7 @@ def test_on_ready_starts_scheduler_once(
     asyncio.run(reconnect())
     error_records = [record for record in caplog.records if record.exc_info]
     if failed_step:
-        assert len(error_records) == (1 if failed_step == "lottery" else 3)
+        assert len(error_records) == (1 if failed_step in {"lottery", "shops"} else 3)
         assert all(
             log_message in record.getMessage() and record.exc_info[1] is failure
             for record in error_records

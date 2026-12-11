@@ -7,7 +7,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, nullcontext
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from queue import Queue
 from tempfile import TemporaryDirectory
@@ -543,6 +543,89 @@ def test_slash_gold_transfer_tracks_quests_only_after_commit(gold_transfer):
     assert gold_transfer_state(gold_transfer.engine) == ([100, 50], [0, 0])
     gold_transfer.tracker.assert_not_called()
     gold_transfer.respond.assert_not_awaited()
+
+
+@pytest.fixture
+def daily_shop_preparation(database, monkeypatch):
+    from models.inventory_model import Items
+    from models.marketplace_model import ShopDaily
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+
+    from services import shop_services
+
+    monkeypatch.setattr(shop_services, "Session", sessions)
+    shop_date = date(2040, 1, 2)
+    today = Mock(return_value=shop_date)
+    monkeypatch.setattr(shop_services, "today", today)
+
+    with sessions.begin() as session:
+        session.add_all([
+            Items(item_id=item_id, item_name=f"Shop item {item_id}", item_description="Shop fixture",
+                  item_rarity="Common", item_price=20)
+            for item_id in range(91001, 91012)
+        ])
+        session.flush()
+        session.add_all([
+            ShopDaily(shop_type="sell", item_id=91001, price=20, date=shop_date - timedelta(days=1)),
+            ShopDaily(shop_type="buyback", item_id=91002, price=7, date=shop_date - timedelta(days=1)),
+        ])
+
+    def stock():
+        with sessions() as session:
+            return session.execute(
+                select(ShopDaily.date, ShopDaily.shop_type, ShopDaily.item_id, ShopDaily.price, ShopDaily.is_bonus)
+                .order_by(ShopDaily.date, ShopDaily.item_id)
+            ).all()
+
+    return SimpleNamespace(
+        engine=engine, prepare=shop_services.prepare_daily_shops, today=today, date=shop_date, stock=stock,
+    )
+
+
+def test_daily_shop_preparation_orders_stock_and_keeps_existing_prices(daily_shop_preparation):
+    prep = daily_shop_preparation
+    prep.prepare()
+    prep.today.assert_called_once_with()
+    stock = prep.stock()
+    sale = [row for row in stock if row.shop_type == "sell"]
+    buyback = [row for row in stock if row.shop_type == "buyback"]
+
+    assert {row.date for row in stock} == {prep.date}
+    assert len(sale) == 6
+    assert len(buyback) == 5
+    assert {row.item_id for row in sale}.isdisjoint(row.item_id for row in buyback)
+    assert all(row.price == 20 for row in sale)
+    assert sum(row.is_bonus for row in buyback) == 1
+
+    prep.prepare()
+    assert prep.stock() == stock
+
+
+def test_daily_shop_preparation_rolls_back_and_can_retry(daily_shop_preparation):
+    prep = daily_shop_preparation
+    old_stock = prep.stock()
+    with prep.engine.begin() as connection:
+        connection.execute(text("""
+            ALTER TABLE shop_daily ADD CONSTRAINT test_reject_buyback
+            CHECK (shop_type <> 'buyback' OR date < :shop_date)
+        """), {"shop_date": prep.date})
+
+    with pytest.raises(IntegrityError, match="test_reject_buyback"):
+        prep.prepare()
+    assert prep.stock() == old_stock
+
+    with prep.engine.begin() as connection:
+        connection.execute(text("ALTER TABLE shop_daily DROP CONSTRAINT test_reject_buyback"))
+
+    prep.prepare()
+    stock = prep.stock()
+    assert {row.date for row in stock} == {prep.date}
+    assert sum(row.shop_type == "sell" for row in stock) == 6
+    assert sum(row.shop_type == "buyback" for row in stock) == 5
 
 
 @pytest.fixture(params=["buy", "sell"])

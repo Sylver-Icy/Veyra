@@ -95,7 +95,7 @@ from services.refferal_services import create_inv_cache, handle_member_join
 
 from utils.chatexp import chatexp
 from utils.embeds.lottery.sendlottery import send_lottery
-from utils.jobs import prepare_daily_shops, schedule_jobs, scheduler
+from utils.jobs import schedule_jobs, scheduler
 from utils.fuzzy import get_closest_command
 from utils.custom_errors import WrongChannelError, ServerRestrictedError, DMsDisabledError
 
@@ -250,10 +250,8 @@ async def on_ready():
     """Run background jobs and log when the bot is ready."""
     print("veyra online")
     started_scheduler = False
-    # Keep preparation and start together before any awaits in this handler.
     if not scheduler.running:
         try:
-            prepare_daily_shops()
             schedule_jobs(bot)
             scheduler.start()
         except Exception:

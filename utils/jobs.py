@@ -1,11 +1,12 @@
-from datetime import datetime
+import logging
+from datetime import datetime, timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from pytz import timezone
 
-from services.shop_services import update_daily_shop, update_daily_buyback_shop
+from services.shop_services import prepare_daily_shops
 from services.friendship_services import reset_all_daily_exp
 from services.jobs_services import ENERGY_TICK_MINUTES, regen_energy_for_all
 from services.loan_services import send_due_loan_reminders
@@ -13,6 +14,9 @@ from services.alchemy_services import decay_all_strain
 
 from utils.embeds.leaderboard.weeklyleaderboard import send_weekly_leaderboard
 from utils.embeds.lottery.sendlottery import send_lottery, send_result
+
+logger = logging.getLogger(__name__)
+DAILY_SHOPS_JOB_ID = "prepare_daily_shops"
 
 scheduler = AsyncIOScheduler(
     job_defaults={
@@ -31,15 +35,10 @@ def schedule_jobs(bot):
     """Registers all recurring background jobs."""
     # Daily jobs
     scheduler.add_job(
-        update_daily_shop,
-        id="update_daily_shop",
+        run_daily_shop_preparation,
+        id=DAILY_SHOPS_JOB_ID,
         trigger=midnight_trigger,
-        replace_existing=True,
-    )
-    scheduler.add_job(
-        update_daily_buyback_shop,
-        id="update_daily_buyback_shop",
-        trigger=midnight_trigger,
+        next_run_time=datetime.now(timezone("UTC")),
         replace_existing=True,
     )
     scheduler.add_job(
@@ -107,7 +106,11 @@ def schedule_jobs(bot):
 
 
 
-def prepare_daily_shops():
-    """Prepare the sale stock before buyback, which excludes sale items."""
-    update_daily_shop()
-    update_daily_buyback_shop()
+def run_daily_shop_preparation():
+    try:
+        prepare_daily_shops()
+    except Exception:
+        logger.exception("Daily shop preparation failed. Retrying in one minute.")
+        scheduler.modify_job(
+            DAILY_SHOPS_JOB_ID, next_run_time=datetime.now(timezone("UTC")) + timedelta(minutes=1)
+        )

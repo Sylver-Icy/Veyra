@@ -1,6 +1,6 @@
 import logging
 import random
-from sqlalchemy.sql import func
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from datetime import date
 from datetime import timedelta
@@ -32,6 +32,7 @@ ITEM_RATE = {
 }
 
 EXCLUDED_ITEMS = ["Hint Key", "Potion of EXP", "Jar of EXP", "Bread"]
+DAILY_SHOPS_LOCK = 848562670, 2
 
 def db_get_shop_items(shop_type: str):
     with Session() as session:
@@ -56,92 +57,98 @@ def db_get_shop_items(shop_type: str):
             for s in items
         ]
 
-def update_daily_shop():
-    with Session() as session:
-        # delete yesterday first
-        session.query(ShopDaily).where(
-            ShopDaily.date == (today() - timedelta(days=1)),
+def _update_daily_shop(session, shop_date: date):
+    # delete yesterday first
+    session.query(ShopDaily).where(
+        ShopDaily.date == (shop_date - timedelta(days=1)),
+        ShopDaily.shop_type == "sell"
+    ).delete()
+
+    # skip if today's shop already exists
+    existing = session.query(ShopDaily).where(
+        ShopDaily.date == shop_date,
+        ShopDaily.shop_type == "sell"
+    ).count()
+    if existing:
+        return
+
+    random_items = (
+        session.query(Items)
+        .where(Items.item_type == "item")
+        .where(Items.item_rarity.in_(("Common", "Rare", "Epic")))
+        .where(Items.item_name.notin_(EXCLUDED_ITEMS))
+        .where(Items.item_id.notin_(shard_item_ids()))
+        .order_by(func.random())
+        .limit(6)
+        .all()
+    )
+
+    for item in random_items:
+        stmt = insert(ShopDaily).values(
+            shop_type="sell",
+            date=shop_date,
+            item_id=item.item_id,
+            price=item.item_price if item.item_price is not None else calculate_buy_price(item.item_rarity, False)
+        ).on_conflict_do_nothing(
+            index_elements=["date", "item_id"]
+        )
+        session.execute(stmt)
+
+
+def _update_daily_buyback_shop(session, shop_date: date):
+    # delete yesterday first
+    session.query(ShopDaily).where(
+        ShopDaily.date == (shop_date - timedelta(days=1)),
+        ShopDaily.shop_type == "buyback"
+    ).delete()
+
+    # skip if today's shop already exists
+    existing = session.query(ShopDaily).where(
+        ShopDaily.date == shop_date,
+        ShopDaily.shop_type == "buyback"
+    ).count()
+    if existing:
+        return
+
+    sell_ids_subq = (
+        session.query(ShopDaily.item_id)
+        .where(
+            ShopDaily.date == shop_date,
             ShopDaily.shop_type == "sell"
-        ).delete()
-
-        # skip if today's shop already exists
-        existing = session.query(ShopDaily).where(
-            ShopDaily.date == today(),
-            ShopDaily.shop_type == "sell"
-        ).count()
-        if existing > 0:
-            return
-
-        random_items = (
-            session.query(Items)
-            .where(Items.item_type == "item")
-            .where(Items.item_rarity.in_(("Common", "Rare", "Epic")))
-            .where(Items.item_name.notin_(EXCLUDED_ITEMS))
-            .where(Items.item_id.notin_(shard_item_ids()))
-            .order_by(func.random())
-            .limit(6)
-            .all()
         )
+    )
 
-        for item in random_items:
-            stmt = insert(ShopDaily).values(
-                shop_type="sell",
-                item_id=item.item_id,
-                price=item.item_price if item.item_price is not None else calculate_buy_price(item.item_rarity, False)
-            ).on_conflict_do_nothing(
-                index_elements=["date", "item_id"]
-            )
-            session.execute(stmt)
+    random_items = (
+        session.query(Items)
+        .where(Items.item_type == "item")
+        .where(Items.item_rarity.in_(("Common", "Rare", "Epic", "Legendary")))
+        .where(Items.item_id.notin_(sell_ids_subq))
+        .where(Items.item_id.notin_(shard_item_ids()))
+        .order_by(func.random())
+        .limit(5)
+        .all()
+    )
 
-        session.commit()
-
-def update_daily_buyback_shop():
-    with Session() as session:
-        # delete yesterday first
-        session.query(ShopDaily).where(
-            ShopDaily.date == (today() - timedelta(days=1)),
-            ShopDaily.shop_type == "buyback"
-        ).delete()
-
-        # skip if today's shop already exists
-        existing = session.query(ShopDaily).where(
-            ShopDaily.date == today(),
-            ShopDaily.shop_type == "buyback"
-        ).count()
-        if existing > 0:
-            return
-
-        sell_ids_subq = (
-            session.query(ShopDaily.item_id)
-            .where(
-                ShopDaily.date == today(),
-                ShopDaily.shop_type == "sell"
-            )
+    for idx, item in enumerate(random_items):
+        stmt = insert(ShopDaily).values(
+            shop_type="buyback",
+            date=shop_date,
+            item_id=item.item_id,
+            price=calculate_buy_price(item.item_rarity, bonus=(idx == 4)),
+            is_bonus=(idx == 4)
+        ).on_conflict_do_nothing(
+            index_elements=["date", "item_id"]
         )
+        session.execute(stmt)
 
-        random_items = (
-            session.query(Items)
-            .where(Items.item_type == "item")
-            .where(Items.item_rarity.in_(("Common", "Rare", "Epic", "Legendary")))
-            .where(Items.item_id.notin_(sell_ids_subq))
-            .where(Items.item_id.notin_(shard_item_ids()))
-            .order_by(func.random())
-            .limit(5)
-            .all()
-        )
 
-        for idx, item in enumerate(random_items):
-            stmt = insert(ShopDaily).values(
-                shop_type="buyback",
-                item_id=item.item_id,
-                price=calculate_buy_price(item.item_rarity, bonus=(idx == 4)),
-                is_bonus=(idx == 4)
-            ).on_conflict_do_nothing(
-                index_elements=["date", "item_id"]
-            )
-            session.execute(stmt)
-
-        session.commit()
+def prepare_daily_shops():
+    """Build sale stock before buyback for one UTC date, including concurrent requests."""
+    with Session.begin() as session:
+        session.execute(select(func.pg_advisory_xact_lock(*DAILY_SHOPS_LOCK)))
+        shop_date = today()
+        _update_daily_shop(session, shop_date)
+        _update_daily_buyback_shop(session, shop_date)
 
 
 def calculate_buy_price(rarity: str, bonus: bool) -> int:
@@ -174,8 +181,7 @@ def daily_shop():
     - Tuple[discord.Embed, discord.ui.View]: The visual representation of the shop.
     """
     # Self-heal: ensure today's shops exist (scheduler may miss midnight)
-    update_daily_shop()
-    update_daily_buyback_shop()
+    prepare_daily_shops()
     sell_items = db_get_shop_items("sell")
     buyback_items = db_get_shop_items("buyback")
     return get_shop_view_and_embed(sell_items, buyback_items)
