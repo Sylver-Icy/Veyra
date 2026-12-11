@@ -5,7 +5,9 @@ from database.sessionmaker import Session
 from services.economy_services import add_gold, remove_gold
 from services.game_events_services import create_game_event
 from services.inventory_services import take_item, give_item
+from models.inventory_model import Inventory
 from models.marketplace_model import Marketplace
+from models.users_model import User, Wallet
 from services.quest_services import update_quest_progress
 from domain.battle.gear_shards import account_bound_shard_item_ids, is_account_bound_shard_item
 from utils.custom_errors import VeyraError, NotEnoughGoldError, FullInventoryError, PartialInventoryError
@@ -33,19 +35,21 @@ def create_listing(user_id: int, item_id: int, quantity: int, price: int) -> int
     if is_account_bound_shard_item(item_id):
         return -2
 
-    # Enforce max 4 active listings per user
     with Session() as session:
+        # Serialize the seller's listing count while allowing foreign-key checks.
+        session.get(User, user_id, with_for_update={"key_share": True})
         stmt = select(func.count()).select_from(Marketplace).where(Marketplace.user_id == user_id)
         active_count = session.execute(stmt).scalar_one()
         if active_count >= 4:
             return -1
 
-    try:
-        take_item(user_id, item_id, quantity)
-    except VeyraError:
-        return 0
+        session.get(Inventory, (user_id, item_id), with_for_update=True)
+        try:
+            take_item(user_id, item_id, quantity, session=session)
+        except VeyraError:
+            session.rollback()
+            return 0
 
-    with Session() as session:
         new_listing = Marketplace(
             user_id=user_id,
             item_id=item_id,
@@ -53,9 +57,10 @@ def create_listing(user_id: int, item_id: int, quantity: int, price: int) -> int
             price=price
         )
         session.add(new_listing)
+        session.flush()
+        listing_id = new_listing.listing_id
         session.commit()
-        session.refresh(new_listing)  # Load generated listing_id
-        return new_listing.listing_id
+        return listing_id
 
 
 def buy_listed_item(buyer_id: int, listing_id: int, quantity: int):
@@ -71,7 +76,7 @@ def buy_listed_item(buyer_id: int, listing_id: int, quantity: int):
         str: Result message (success or error).
     """
     with Session() as session:
-        listing = session.get(Marketplace, listing_id)
+        listing = session.get(Marketplace, listing_id, with_for_update=True)
         if not listing:
             return f"There is currently no listing available with ID {listing_id}"
 
@@ -93,27 +98,40 @@ def buy_listed_item(buyer_id: int, listing_id: int, quantity: int):
         total_price = quantity * price
         seller_earnings = int(total_price * 0.93)
 
-        # Attempt to deduct buyer's gold
+        # Lock wallets in ID order before touching inventory.
+        session.scalars(
+            select(Wallet.user_id)
+            .where(Wallet.user_id.in_((buyer_id, seller_id)))
+            .order_by(Wallet.user_id)
+            .with_for_update()
+        ).all()
+
         try:
-            remove_gold(buyer_id, total_price)
+            # Free listings skip gold movements for valid quantities.
+            if total_price != 0 or quantity <= 0:
+                remove_gold(buyer_id, total_price, session=session)
+
+            session.get(Inventory, (buyer_id, item_id), with_for_update=True)
+            give_item(buyer_id, item_id, quantity, session=session)
+            if seller_earnings != 0:
+                add_gold(seller_id, seller_earnings, session=session)
+
+            update_quest_progress(seller_id, "ITEM_SELL", quantity, session=session)
+            update_quest_progress(buyer_id, "ITEM_BUY", quantity, session=session)
+
+            if items_in_stock == quantity:
+                session.delete(listing)
+            else:
+                listing.quantity -= quantity
+
+            session.commit()
         except NotEnoughGoldError as e:
+            session.rollback()
             return str(e)
+        except Exception:
+            session.rollback()
+            raise
 
-        # Transfer item and gold
-        give_item(buyer_id, item_id, quantity)
-        add_gold(listing.user_id, seller_earnings) #Charge the 7 % listing fee
-
-        # Quest progress: seller sold items, buyer bought items
-        update_quest_progress(listing.user_id, "ITEM_SELL", quantity)
-        update_quest_progress(buyer_id, "ITEM_BUY", quantity)
-
-        # Remove or update listing
-        if items_in_stock == quantity:
-            session.delete(listing)
-        else:
-            listing.quantity -= quantity
-
-        session.commit()
         create_game_event(
             buyer_id,
             "marketplace_purchase",
@@ -159,7 +177,7 @@ def remove_listing(user_id: int, listing_id: int) -> str:
         str: Success or error message.
     """
     with Session() as session:
-        listing = session.get(Marketplace, listing_id)
+        listing = session.get(Marketplace, listing_id, with_for_update=True)
         if not listing:
             return f"No listing found with ID {listing_id}."
 
@@ -167,14 +185,16 @@ def remove_listing(user_id: int, listing_id: int) -> str:
         if listing.user_id != user_id:
             return "You can only delete your own listings."
 
-        # Refund items back to user inventory
+        session.get(Wallet, user_id, with_for_update=True)
+        session.get(Inventory, (user_id, listing.item_id), with_for_update=True)
         try:
-            give_item(user_id, listing.item_id, listing.quantity)
-
-        except (FullInventoryError,PartialInventoryError):
+            give_item(user_id, listing.item_id, listing.quantity, session=session)
+            session.flush()
+        except (FullInventoryError, PartialInventoryError):
+            session.rollback()
             return "Can't remove the listing as there is no space for items in inventory"
-
         except Exception as e:
+            session.rollback()
             logger.error(f"Failed to refund items for listing {listing_id}: {e}")
             return "Failed to refund items — please contact support."
 

@@ -660,7 +660,7 @@ def test_daily_shop_trade_rolls_back_gold_inventory_and_quest_if_commit_fails(da
     assert daily_shop_trade.committed_state() == daily_shop_trade.starting_state
 
 
-def test_concurrent_daily_shop_trades_cannot_overspend_or_oversell(daily_shop_trade):
+def run_contending_operations(engine, sessions, first_operation, second_operation, *, locked_table):
     first_committing = Event()
     release_first = Event()
     waiting_pids = Queue()
@@ -668,38 +668,341 @@ def test_concurrent_daily_shop_trades_cannot_overspend_or_oversell(daily_shop_tr
     def pause_first_commit(session):
         first_committing.set()
         if not release_first.wait(15):
-            raise TimeoutError("Timed out waiting to release the first shop trade")
+            raise TimeoutError("Timed out waiting to release the first transaction")
 
-    def observe_wallet_lock(connection, cursor, statement, parameters, context, executemany):
-        if first_committing.is_set() and "FROM wallet" in statement and "FOR UPDATE" in statement:
+    def observe_lock(connection, cursor, statement, parameters, context, executemany):
+        lock_query = "FOR UPDATE" in statement or "FOR NO KEY UPDATE" in statement
+        if first_committing.is_set() and f"FROM {locked_table}" in statement and lock_query:
             waiting_pids.put(cursor.connection.get_backend_pid())
 
-    event.listen(daily_shop_trade.sessions, "before_commit", pause_first_commit, once=True)
-    event.listen(daily_shop_trade.engine, "before_cursor_execute", observe_wallet_lock)
+    event.listen(sessions, "before_commit", pause_first_commit, once=True)
+    event.listen(engine, "before_cursor_execute", observe_lock)
     try:
         with ThreadPoolExecutor(max_workers=2) as workers:
-            first = workers.submit(daily_shop_trade.trade)
+            first = workers.submit(first_operation)
             try:
                 assert first_committing.wait(5)
-                second = workers.submit(daily_shop_trade.trade)
+                second = workers.submit(second_operation)
                 pid = waiting_pids.get(timeout=5)
 
-                # Wait until PostgreSQL reports that the second trade is blocked.
+                # Wait until PostgreSQL reports that the second transaction is blocked.
                 deadline = monotonic() + 5
-                with daily_shop_trade.engine.connect() as connection:
+                with engine.connect() as connection:
                     while not connection.scalar(text("SELECT pg_blocking_pids(:pid)"), {"pid": pid}):
                         if monotonic() >= deadline:
-                            pytest.fail("The second shop trade never waited for the first wallet lock")
+                            pytest.fail(f"The second transaction never waited for the {locked_table} lock")
                         sleep(0.02)
             finally:
                 release_first.set()
 
-            assert first.result(timeout=5) == daily_shop_trade.success_reply
-            assert second.result(timeout=5) == daily_shop_trade.shortage_reply
+            return first.result(timeout=5), second.result(timeout=5)
     finally:
-        event.remove(daily_shop_trade.engine, "before_cursor_execute", observe_wallet_lock)
+        event.remove(engine, "before_cursor_execute", observe_lock)
 
+
+def test_concurrent_daily_shop_trades_cannot_overspend_or_oversell(daily_shop_trade):
+    first, second = run_contending_operations(
+        daily_shop_trade.engine, daily_shop_trade.sessions,
+        daily_shop_trade.trade, daily_shop_trade.trade, locked_table="wallet",
+    )
+    assert first == daily_shop_trade.success_reply
+    assert second == daily_shop_trade.shortage_reply
     assert daily_shop_trade.committed_state() == daily_shop_trade.completed_state
+
+
+@pytest.fixture
+def marketplace(database, monkeypatch):
+    from domain.quests.rules import get_quest_by_id
+    from models.inventory_model import Inventory, Items
+    from models.marketplace_model import Marketplace
+    from models.users_model import GameEvent, UpgradeDefinitions, Upgrades, User, UserQuest, Wallet
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+    from services import (
+        economy_services, game_events_services, inventory_services, marketplace_services,
+        quest_services, users_services,
+    )
+
+    for module in (
+        economy_services, game_events_services, inventory_services, marketplace_services,
+        quest_services, users_services,
+    ):
+        monkeypatch.setattr(module, "Session", sessions)
+
+    seller, buyer, other_buyer, item_id = 91001, 91002, 91003, 91004
+    players = [(seller, 100, "market_merchant"), (buyer, 200, "bargain_hunter"), (other_buyer, 200, "bargain_hunter")]
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    with sessions.begin() as session:
+        session.add(Items(
+            item_id=item_id, item_name="Synthetic item", item_description="Marketplace fixture", item_rarity="Common",
+        ))
+        for upgrade_name in ("inventory", "pockets"):
+            session.add(UpgradeDefinitions(upgrade_name=upgrade_name, level=1, cost=0))
+        for user_id, _, _ in players:
+            session.add(User(user_id=user_id, user_name=f"Player {user_id}", joined=now))
+        session.flush()
+        for user_id, gold, quest_id in players:
+            session.add(Wallet(user_id=user_id, gold=gold))
+            for upgrade_name in ("inventory", "pockets"):
+                session.add(Upgrades(user_id=user_id, upgrade_name=upgrade_name, level=1))
+            session.add(UserQuest(
+                user_id=user_id, quest_id=quest_id, target=get_quest_by_id(quest_id)["target"],
+                expires_at=now + timedelta(days=1),
+            ))
+        session.add(Inventory(user_id=seller, item_id=item_id, item_quantity=5))
+
+    def create(quantity=3, price=20):
+        return marketplace_services.create_listing(seller, item_id, quantity, price)
+
+    def cancel(listing_id):
+        return marketplace_services.remove_listing(seller, listing_id)
+
+    def state():
+        with sessions() as session:
+            return SimpleNamespace(
+                gold=dict(session.execute(select(Wallet.user_id, Wallet.gold)).all()),
+                inventory=dict(session.execute(select(Inventory.user_id, Inventory.item_quantity)).all()),
+                listings={
+                    listing_id: (quantity, price)
+                    for listing_id, quantity, price in session.execute(
+                        select(Marketplace.listing_id, Marketplace.quantity, Marketplace.price)
+                    )
+                },
+                quests=dict(session.execute(select(UserQuest.user_id, UserQuest.progress)).all()),
+                events=session.execute(select(GameEvent.user_id, GameEvent.event_type).order_by(GameEvent.id)).all(),
+            )
+
+    return SimpleNamespace(
+        engine=engine, sessions=sessions, seller=seller, buyer=buyer, other_buyer=other_buyer, item_id=item_id,
+        create=create, buy=marketplace_services.buy_listed_item, cancel=cancel, state=state,
+    )
+
+
+@pytest.mark.parametrize("gold_quests", [False, True], ids=["item-quests", "gold-quests"])
+def test_marketplace_trade_lifecycle_preserves_prices_fees_and_quests(marketplace, gold_quests):
+    from models.users_model import UserQuest
+    from utils.emotes import GOLD_EMOJI
+
+    if gold_quests:
+        with marketplace.sessions.begin() as session:
+            seller_quest = session.scalar(select(UserQuest).where(UserQuest.user_id == marketplace.seller))
+            buyer_quest = session.scalar(select(UserQuest).where(UserQuest.user_id == marketplace.buyer))
+            seller_quest.quest_id, seller_quest.target = "gold_grinder", 500
+            buyer_quest.quest_id, buyer_quest.target = "big_spender", 1000
+
+    listing_id = marketplace.create()
+    assert listing_id > 0
+    listed = marketplace.state()
+    assert listed.inventory == {marketplace.seller: 2}
+    assert listed.listings == {listing_id: (3, 20)}
+
+    reply = marketplace.buy(marketplace.buyer, listing_id, 2)
+    assert reply == f"Successfully bought 2×Synthetic item from <@{marketplace.seller}> for 40 {GOLD_EMOJI}"
+    bought = marketplace.state()
+    assert bought.gold == {marketplace.seller: 137, marketplace.buyer: 160, marketplace.other_buyer: 200}
+    assert bought.inventory == {marketplace.seller: 2, marketplace.buyer: 2}
+    assert bought.listings == {listing_id: (1, 20)}
+    assert bought.quests[marketplace.seller] == (37 if gold_quests else 2)
+    assert bought.quests[marketplace.buyer] == (40 if gold_quests else 2)
+    assert bought.events == [(marketplace.buyer, "marketplace_purchase"), (marketplace.seller, "marketplace_sale")]
+
+    assert marketplace.cancel(listing_id) == "Your listing for Synthetic item ×1 has been removed and refunded successfully!"
+    cancelled = marketplace.state()
+    assert cancelled.inventory == {marketplace.seller: 3, marketplace.buyer: 2}
+    assert cancelled.listings == {}
+    assert cancelled.gold == bought.gold
+    assert cancelled.quests == bought.quests
+    assert cancelled.events == bought.events
+
+
+@pytest.mark.parametrize("price", [0, 1])
+def test_marketplace_settles_listings_with_zero_seller_proceeds(marketplace, price):
+    listing_id = marketplace.create(quantity=1, price=price)
+
+    assert marketplace.buy(marketplace.buyer, listing_id, 1).startswith("Successfully bought")
+    bought = marketplace.state()
+    assert bought.gold == {marketplace.seller: 100, marketplace.buyer: 200 - price, marketplace.other_buyer: 200}
+    assert bought.inventory == {marketplace.seller: 4, marketplace.buyer: 1}
+    assert bought.listings == {}
+    assert bought.quests[marketplace.seller] == bought.quests[marketplace.buyer] == 1
+
+
+@pytest.mark.parametrize("quantity", [0, -1])
+def test_marketplace_free_listing_rejects_nonpositive_quantities(marketplace, quantity):
+    from utils.custom_errors import NegativeGoldError
+
+    listing_id = marketplace.create(quantity=1, price=0)
+    starting = marketplace.state()
+
+    with pytest.raises(NegativeGoldError):
+        marketplace.buy(marketplace.buyer, listing_id, quantity)
+
+    assert marketplace.state() == starting
+
+
+@pytest.mark.parametrize("op", ["purchase", "cancellation"])
+def test_marketplace_full_inventory_leaves_listing_and_wallets_untouched(marketplace, op):
+    from models.inventory_model import Inventory
+    from utils.custom_errors import FullInventoryError
+
+    listing_id = marketplace.create()
+    with marketplace.sessions.begin() as session:
+        if op == "purchase":
+            session.add(Inventory(user_id=marketplace.buyer, item_id=marketplace.item_id, item_quantity=200))
+        else:
+            session.get(Inventory, (marketplace.seller, marketplace.item_id)).item_quantity = 200
+    starting = marketplace.state()
+
+    if op == "purchase":
+        with pytest.raises(FullInventoryError):
+            marketplace.buy(marketplace.buyer, listing_id, 2)
+    else:
+        assert marketplace.cancel(listing_id) == "Can't remove the listing as there is no space for items in inventory"
+    assert marketplace.state() == starting
+
+
+def test_marketplace_insufficient_funds_leave_listing_untouched(marketplace):
+    from models.users_model import Wallet
+    from utils.custom_errors import NotEnoughGoldError
+
+    listing_id = marketplace.create()
+    with marketplace.sessions.begin() as session:
+        session.get(Wallet, marketplace.buyer).gold = 39
+    starting = marketplace.state()
+
+    assert marketplace.buy(marketplace.buyer, listing_id, 2) == str(NotEnoughGoldError(40, "gold"))
+    assert marketplace.state() == starting
+
+
+@pytest.mark.parametrize("op", ["create", "purchase", "cancellation"])
+def test_marketplace_operation_rolls_back_on_commit_failure(marketplace, op):
+    if op != "create":
+        listing_id = marketplace.create()
+    starting = marketplace.state()
+
+    def fail_commit(session):
+        session.flush()
+        raise RuntimeError("Injected marketplace commit failure")
+
+    event.listen(marketplace.sessions, "before_commit", fail_commit, once=True)
+    with pytest.raises(RuntimeError, match="Injected marketplace commit failure"):
+        if op == "create":
+            marketplace.create()
+        elif op == "purchase":
+            marketplace.buy(marketplace.buyer, listing_id, 2)
+        else:
+            marketplace.cancel(listing_id)
+
+    assert marketplace.state() == starting
+
+
+def test_marketplace_purchase_rolls_back_when_seller_credit_fails(marketplace):
+    listing_id = marketplace.create()
+    with marketplace.engine.begin() as connection:
+        connection.execute(text("""
+            ALTER TABLE wallet ADD CONSTRAINT test_market_credit_failure
+            CHECK (user_id <> :seller OR gold <= 100)
+        """), {"seller": marketplace.seller})
+    starting = marketplace.state()
+
+    with pytest.raises(IntegrityError, match="test_market_credit_failure"):
+        marketplace.buy(marketplace.buyer, listing_id, 2)
+
+    assert marketplace.state() == starting
+
+
+def test_marketplace_failed_refund_preserves_listing_and_reply(marketplace):
+    listing_id = marketplace.create()
+    with marketplace.engine.begin() as connection:
+        connection.execute(text("""
+            ALTER TABLE inventory ADD CONSTRAINT test_market_refund_failure
+            CHECK (item_quantity <= 2)
+        """))
+    starting = marketplace.state()
+
+    assert marketplace.cancel(listing_id) == "Failed to refund items — please contact support."
+    assert marketplace.state() == starting
+
+
+def test_concurrent_marketplace_buyers_cannot_exceed_listing_stock(marketplace):
+    listing_id = marketplace.create()
+    first, second = run_contending_operations(
+        marketplace.engine, marketplace.sessions,
+        lambda: marketplace.buy(marketplace.buyer, listing_id, 2),
+        lambda: marketplace.buy(marketplace.other_buyer, listing_id, 2),
+        locked_table="marketplace",
+    )
+
+    assert first.startswith("Successfully bought")
+    assert second == "Only 1 are in stock; you can't buy 2"
+    bought = marketplace.state()
+    assert bought.gold == {marketplace.seller: 137, marketplace.buyer: 160, marketplace.other_buyer: 200}
+    assert bought.inventory == {marketplace.seller: 2, marketplace.buyer: 2}
+    assert bought.listings == {listing_id: (1, 20)}
+    assert bought.quests[marketplace.other_buyer] == 0
+
+
+@pytest.mark.parametrize("cancel_first", [False, True], ids=["purchase-first", "cancel-first"])
+def test_concurrent_marketplace_purchase_and_cancel_use_current_stock(marketplace, cancel_first):
+    starting = marketplace.state()
+    listing_id = marketplace.create()
+
+    def buy():
+        return marketplace.buy(marketplace.buyer, listing_id, 2)
+
+    def cancel():
+        return marketplace.cancel(listing_id)
+
+    operations = (cancel, buy) if cancel_first else (buy, cancel)
+    first, second = run_contending_operations(
+        marketplace.engine, marketplace.sessions, *operations, locked_table="marketplace",
+    )
+
+    if cancel_first:
+        assert first == "Your listing for Synthetic item ×3 has been removed and refunded successfully!"
+        assert second == f"There is currently no listing available with ID {listing_id}"
+        assert marketplace.state() == starting
+    else:
+        assert first.startswith("Successfully bought")
+        assert second == "Your listing for Synthetic item ×1 has been removed and refunded successfully!"
+        traded = marketplace.state()
+        assert traded.listings == {}
+        assert traded.inventory == {marketplace.seller: 3, marketplace.buyer: 2}
+        assert traded.gold == {marketplace.seller: 137, marketplace.buyer: 160, marketplace.other_buyer: 200}
+
+
+def test_concurrent_marketplace_cancellations_refund_once(marketplace):
+    starting = marketplace.state()
+    listing_id = marketplace.create()
+
+    def cancel():
+        return marketplace.cancel(listing_id)
+
+    first, second = run_contending_operations(
+        marketplace.engine, marketplace.sessions, cancel, cancel, locked_table="marketplace",
+    )
+    assert first == "Your listing for Synthetic item ×3 has been removed and refunded successfully!"
+    assert second == f"No listing found with ID {listing_id}."
+    assert marketplace.state() == starting
+
+
+def test_concurrent_marketplace_creates_respect_seller_listing_limit(marketplace):
+    def create():
+        return marketplace.create(quantity=1)
+
+    for _ in range(3):
+        assert create() > 0
+
+    first, second = run_contending_operations(
+        marketplace.engine, marketplace.sessions, create, create, locked_table="users",
+    )
+    listed = marketplace.state()
+    assert first in listed.listings and second == -1
+    assert len(listed.listings) == 4
+    assert listed.inventory == {marketplace.seller: 1}
 
 
 def test_manual_backup_and_restore_commands(database):
