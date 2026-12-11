@@ -19,7 +19,7 @@ from discord import ui
 from discord.ext import commands
 
 from domain.guild.commands_policies import non_spam_command
-from services.economy_services import add_gold, remove_gold
+from services.economy_services import remove_gold, transfer_gold as transfer_player_gold
 from services.friendship_services import add_friendship
 from services.loan_services import (
     check_starter_loan_given,
@@ -190,20 +190,16 @@ class Economy(commands.Cog):
             return
 
         try:
-            # Existing behavior: compute 95% and then remove/add that amount.
-            new_amount = int(amount * 0.95)  # calculating 5% of total amount
-
-            user_balance, transferred_gold = remove_gold(ctx.author.id, new_amount)
-            target_balance, transferred_gold = add_gold(target_user.id, new_amount)
+            transfer = transfer_player_gold(ctx.author.id, target_user.id, amount)
 
             response = create_response(
                 "transfer_gold",
                 3,
                 user1=ctx.author.display_name,
                 user2=target_user.display_name,
-                amount=transferred_gold,
-                user1_gold=user_balance,
-                user2_gold=target_balance,
+                amount=transfer.amount_transferred,
+                user1_gold=transfer.sender_balance,
+                user2_gold=transfer.receiver_balance,
                 coin_emoji=GOLD_EMOJI,
             )
 

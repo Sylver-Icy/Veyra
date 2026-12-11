@@ -206,7 +206,7 @@ def transfer_gold(sender_id: int, receiver_id: int, amount: int):
             sender_balance = session.get(Wallet, sender_id).gold
             receiver_balance = session.get(Wallet, receiver_id).gold
 
-            return TransferResult(
+            result = TransferResult(
                 sender_balance=sender_balance,
                 receiver_balance=receiver_balance,
                 amount_transferred=net_amount,
@@ -223,6 +223,10 @@ def transfer_gold(sender_id: int, receiver_id: int, amount: int):
                 exc,
             )
             raise
+
+    _track_gold_quest(sender_id, amount, "GOLD_SPEND")
+    _track_gold_quest(receiver_id, net_amount, "GOLD_EARN")
+    return result
 
 
 # ---------------------------------------------------------------------------

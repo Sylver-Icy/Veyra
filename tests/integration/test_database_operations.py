@@ -20,7 +20,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from discord import Bot
 from psycopg2 import connect, sql
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
@@ -108,6 +108,16 @@ def database(cluster_url, tmp_path, monkeypatch):
         yield engine, directory
     finally:
         engine.dispose()
+
+
+def isolate_service_imports(monkeypatch):
+    # Isolate service imports from the configured database and its item catalog.
+    database_module = ModuleType("database.sessionmaker")
+    catalog = Mock()
+    catalog.query.return_value.all.return_value = []
+    database_module.Session = lambda: nullcontext(catalog)
+    database_module.engine = object()
+    monkeypatch.setitem(sys.modules, "database.sessionmaker", database_module)
 
 
 def values(engine, statement):
@@ -320,13 +330,7 @@ def test_pvp_wallets_wins_and_quests(database, monkeypatch, bet, winner_index, s
     migrate.upgrade_database(engine)
     sessions = sessionmaker(bind=engine)
 
-    # Isolate service imports from the configured database and its item catalog.
-    database_module = ModuleType("database.sessionmaker")
-    catalog = Mock()
-    catalog.query.return_value.all.return_value = []
-    database_module.Session = lambda: nullcontext(catalog)
-    database_module.engine = object()
-    monkeypatch.setitem(sys.modules, "database.sessionmaker", database_module)
+    isolate_service_imports(monkeypatch)
 
     from cogs.battle import Battle
     from services import economy_services, quest_services, users_services
@@ -420,6 +424,122 @@ def test_pvp_wallets_wins_and_quests(database, monkeypatch, bet, winner_index, s
         loser_progress = session.scalar(select(UserQuest.progress).where(UserQuest.user_id == loser.id))
         assert winner_progress == 1
         assert loser_progress == 0
+
+
+@pytest.fixture
+def gold_transfer(database, monkeypatch):
+    from domain.quests.rules import get_quest_by_id
+    from models.users_model import User, UserQuest, Wallet
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+
+    from cogs import economy
+    from services import economy_services, quest_services, users_services
+
+    for module in (economy_services, quest_services, users_services):
+        monkeypatch.setattr(module, "Session", sessions)
+
+    sender = SimpleNamespace(id=91001, name="Sender", display_name="Sender")
+    recipient = SimpleNamespace(id=91002, name="Recipient", display_name="Recipient")
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    with sessions.begin() as session:
+        for player, gold, quest_id in ((sender, 100, "big_spender"), (recipient, 50, "gold_grinder")):
+            session.add_all([
+                User(user_id=player.id, user_name=player.name, joined=now),
+                Wallet(user_id=player.id, gold=gold),
+                UserQuest(
+                    user_id=player.id,
+                    quest_id=quest_id,
+                    target=get_quest_by_id(quest_id)["target"],
+                    expires_at=now + timedelta(days=1),
+                ),
+            ])
+
+    tracker = Mock(wraps=economy_services._track_gold_quest)
+    monkeypatch.setattr(economy_services, "_track_gold_quest", tracker)
+    response_template = Mock(return_value="Transfer response")
+    monkeypatch.setattr(economy, "create_response", response_template)
+    cog = economy.Economy(SimpleNamespace(user=SimpleNamespace(id=99999)))
+    ctx = SimpleNamespace(author=sender, respond=AsyncMock())
+
+    def send(amount):
+        asyncio.run(cog.transfer_gold.callback(cog, ctx, recipient, amount))
+
+    return SimpleNamespace(
+        engine=engine, sessions=sessions, send=send, respond=ctx.respond,
+        response_template=response_template, tracker=tracker,
+    )
+
+
+def gold_transfer_state(engine):
+    return (
+        values(engine, "SELECT gold FROM wallet ORDER BY user_id"),
+        values(engine, "SELECT progress FROM quests ORDER BY user_id"),
+    )
+
+
+@pytest.mark.parametrize(("amount", "credited"), [(1, 1), (19, 19), (20, 19), (39, 38)])
+def test_slash_gold_transfer_fee_rounding_and_quests(gold_transfer, amount, credited):
+    from utils.emotes import GOLD_EMOJI
+
+    gold_transfer.send(amount)
+
+    assert gold_transfer_state(gold_transfer.engine) == ([100 - amount, 50 + credited], [amount, credited])
+    gold_transfer.response_template.assert_called_once_with(
+        "transfer_gold", 3, user1="Sender", user2="Recipient", amount=credited,
+        user1_gold=100 - amount, user2_gold=50 + credited, coin_emoji=GOLD_EMOJI,
+    )
+    gold_transfer.respond.assert_awaited_once_with("Transfer response")
+
+
+def test_slash_gold_transfer_requires_full_requested_amount(gold_transfer):
+    from models.users_model import Wallet
+    from utils.custom_errors import NotEnoughGoldError
+
+    with gold_transfer.sessions.begin() as session:
+        session.get(Wallet, 91001).gold = 19
+
+    gold_transfer.send(20)
+
+    assert gold_transfer_state(gold_transfer.engine) == ([19, 50], [0, 0])
+    gold_transfer.tracker.assert_not_called()
+    gold_transfer.response_template.assert_not_called()
+    gold_transfer.respond.assert_awaited_once_with(str(NotEnoughGoldError(20, 19)))
+
+
+def test_slash_gold_transfer_rolls_back_if_recipient_credit_fails(gold_transfer):
+    with gold_transfer.engine.begin() as connection:
+        connection.execute(text("""
+            ALTER TABLE wallet ADD CONSTRAINT test_reject_credit
+            CHECK (user_id <> 91002 OR gold <= 50)
+        """))
+
+    with pytest.raises(IntegrityError, match="test_reject_credit"):
+        gold_transfer.send(20)
+
+    assert gold_transfer_state(gold_transfer.engine) == ([100, 50], [0, 0])
+    gold_transfer.tracker.assert_not_called()
+    gold_transfer.respond.assert_not_awaited()
+
+
+def test_slash_gold_transfer_tracks_quests_only_after_commit(gold_transfer):
+    from models.users_model import Wallet
+
+    def fail_commit(session):
+        assert session.get(Wallet, 91001).gold == 80
+        assert session.get(Wallet, 91002).gold == 69
+        raise RuntimeError("Injected transfer commit failure")
+
+    event.listen(gold_transfer.sessions, "before_commit", fail_commit, once=True)
+    with pytest.raises(RuntimeError, match="Injected transfer commit failure"):
+        gold_transfer.send(20)
+
+    assert gold_transfer_state(gold_transfer.engine) == ([100, 50], [0, 0])
+    gold_transfer.tracker.assert_not_called()
+    gold_transfer.respond.assert_not_awaited()
 
 
 def test_manual_backup_and_restore_commands(database):
