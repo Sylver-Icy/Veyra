@@ -319,6 +319,16 @@ class Invites(Base):
         foreign_keys=[inviter_id]
     )
 
+class EnergyRecoveryState(Base):
+    __tablename__ = 'energy_recovery_state'
+    __table_args__ = (
+        CheckConstraint('id = 1', name='energy_recovery_state_single_row_check'),
+    )
+
+    id = Column(SmallInteger, primary_key=True, autoincrement=False)
+    last_tick = Column(TIMESTAMP(timezone=True), nullable=False)
+
+
 class UserEffects(Base):
     __tablename__ = 'user_effects'
     __table_args__ = (

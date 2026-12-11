@@ -7,7 +7,7 @@ from pytz import timezone
 
 from services.shop_services import update_daily_shop, update_daily_buyback_shop
 from services.friendship_services import reset_all_daily_exp
-from services.jobs_services import regen_energy_for_all, notify_users_with_capped_or_overflow_energy
+from services.jobs_services import ENERGY_TICK_MINUTES, regen_energy_for_all
 from services.loan_services import send_due_loan_reminders
 from services.alchemy_services import decay_all_strain
 
@@ -87,7 +87,7 @@ def schedule_jobs(bot):
     scheduler.add_job(
         regen_energy_for_all,
         id="regen_energy_for_all",
-        trigger=IntervalTrigger(minutes=6, start_date=None),
+        trigger=CronTrigger(minute=f"*/{ENERGY_TICK_MINUTES}", timezone=timezone("UTC")),
         args=[bot],
         replace_existing=True,
     )

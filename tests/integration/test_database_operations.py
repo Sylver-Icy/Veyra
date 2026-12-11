@@ -671,8 +671,11 @@ def run_contending_operations(engine, sessions, first_operation, second_operatio
             raise TimeoutError("Timed out waiting to release the first transaction")
 
     def observe_lock(connection, cursor, statement, parameters, context, executemany):
-        lock_query = "FOR UPDATE" in statement or "FOR NO KEY UPDATE" in statement
-        if first_committing.is_set() and f"FROM {locked_table}" in statement and lock_query:
+        row_lock = f"FROM {locked_table}" in statement and (
+            "FOR UPDATE" in statement or "FOR NO KEY UPDATE" in statement
+        )
+        write_lock = statement.startswith((f"UPDATE {locked_table} ", f"INSERT INTO {locked_table} "))
+        if first_committing.is_set() and (row_lock or write_lock):
             waiting_pids.put(cursor.connection.get_backend_pid())
 
     event.listen(sessions, "before_commit", pause_first_commit, once=True)
@@ -1542,6 +1545,165 @@ def test_lottery_empty_round_persists_zero_prize_and_announces_once(lottery):
     for channel in channels:
         channel.send.assert_awaited_once()
         assert "No one bought tickets today." in channel.send.await_args.kwargs["content"]
+
+
+@pytest.fixture
+def energy_recovery(database, monkeypatch):
+    from models.users_model import User
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+    from services import jobs_services, notif_services
+
+    monkeypatch.setattr(jobs_services, "Session", sessions)
+    monkeypatch.setattr(notif_services, "Session", sessions)
+    clock = SimpleNamespace(tick=datetime(2026, 12, 11, 0, 6, tzinfo=timezone.utc))
+    monkeypatch.setattr(jobs_services, "_current_energy_tick", lambda _session: clock.tick)
+    bot = SimpleNamespace(fetch_user=AsyncMock(return_value=SimpleNamespace(send=AsyncMock())))
+
+    def seed_players(*energies):
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        ids = list(range(91001, 91001 + len(energies)))
+        with sessions.begin() as session:
+            session.add_all(
+                User(user_id=user_id, user_name=f"Energy player {user_id}", joined=now, level=1, energy=energy)
+                for user_id, energy in zip(ids, energies)
+            )
+        return ids
+
+    return SimpleNamespace(
+        engine=engine, sessions=sessions, service=jobs_services, clock=clock, bot=bot,
+        seed_players=seed_players, run=lambda: asyncio.run(jobs_services.regen_energy_for_all(bot)),
+        balances=lambda: values(engine, "SELECT energy FROM users ORDER BY user_id"),
+    )
+
+
+def test_energy_recovery_deduplicates_concurrent_ticks_and_replays(energy_recovery, monkeypatch):
+    energy_recovery.seed_players(25)
+    run_contending_operations(
+        energy_recovery.engine, energy_recovery.sessions,
+        energy_recovery.run, energy_recovery.run, locked_table="energy_recovery_state",
+    )
+    assert energy_recovery.balances() == [26]
+    assert values(energy_recovery.engine, "SELECT last_tick FROM energy_recovery_state") == [energy_recovery.clock.tick]
+
+    # A new session factory reads the same checkpoint after a restart.
+    monkeypatch.setattr(energy_recovery.service, "Session", sessionmaker(bind=energy_recovery.engine))
+    energy_recovery.run()
+    assert energy_recovery.balances() == [26]
+    energy_recovery.clock.tick += timedelta(minutes=6)
+    energy_recovery.run()
+    assert energy_recovery.balances() == [27]
+    energy_recovery.bot.fetch_user.assert_not_awaited()
+
+
+@pytest.mark.parametrize("spend_first", [True, False], ids=["spend-first", "recovery-first"])
+def test_energy_recovery_preserves_a_concurrent_spend(energy_recovery, spend_first):
+    player, = energy_recovery.seed_players(40)
+    worker = energy_recovery.service.JobsClass(player)
+
+    def spend():
+        return worker.consume_energy(20)
+
+    operations = (spend, energy_recovery.run) if spend_first else (energy_recovery.run, spend)
+    first, second = run_contending_operations(
+        energy_recovery.engine, energy_recovery.sessions, *operations, locked_table="users",
+    )
+    assert (first if spend_first else second) is True
+    assert energy_recovery.balances() == [21]
+
+
+def test_concurrent_energy_spends_cannot_both_use_the_same_balance(energy_recovery):
+    player, = energy_recovery.seed_players(40)
+    worker = energy_recovery.service.JobsClass(player)
+
+    def spend():
+        return worker.consume_energy(30)
+
+    assert run_contending_operations(
+        energy_recovery.engine, energy_recovery.sessions, spend, spend, locked_table="users",
+    ) == (True, False)
+    assert energy_recovery.balances() == [10]
+
+
+def test_energy_recovery_does_not_overwrite_a_concurrent_overflow_grant(energy_recovery):
+    player, = energy_recovery.seed_players(49)
+    worker = energy_recovery.service.JobsClass(player)
+
+    run_contending_operations(
+        energy_recovery.engine, energy_recovery.sessions,
+        lambda: worker.gain_energy(5), energy_recovery.run, locked_table="users",
+    )
+    assert energy_recovery.balances() == [54]
+    energy_recovery.bot.fetch_user.assert_not_awaited()
+
+
+def test_energy_recovery_preserves_boosts_caps_and_overflow(energy_recovery):
+    from models.users_model import UserEffects
+
+    _, elite, demon, expired, _, _ = energy_recovery.seed_players(40, 48, 46, 40, 50, 54)
+    with energy_recovery.sessions.begin() as session:
+        session.add_all([
+            UserEffects(user_id=elite, effect_name="ENERGY REGEN ELITE", strain=0),
+            UserEffects(user_id=demon, effect_name="ENERGY REGEN DEMON", strain=0),
+            UserEffects(
+                user_id=expired, effect_name="ENERGY REGEN DEMON", strain=0,
+                expire_at=datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1),
+            ),
+        ])
+
+    energy_recovery.run()
+    assert energy_recovery.balances() == [41, 50, 50, 41, 50, 54]
+    assert {call.args[0] for call in energy_recovery.bot.fetch_user.await_args_list} == {elite, demon}
+
+
+def test_energy_recovery_rolls_back_checkpoint_and_skips_dm_when_update_fails(energy_recovery):
+    player, = energy_recovery.seed_players(49)
+    with energy_recovery.engine.begin() as connection:
+        connection.execute(text("ALTER TABLE users ADD CONSTRAINT reject_full_energy CHECK (energy < 50)"))
+
+    with pytest.raises(IntegrityError, match="reject_full_energy"):
+        energy_recovery.run()
+
+    assert energy_recovery.balances() == [49]
+    assert values(energy_recovery.engine, "SELECT last_tick FROM energy_recovery_state") == []
+    energy_recovery.bot.fetch_user.assert_not_awaited()
+
+    with energy_recovery.engine.begin() as connection:
+        connection.execute(text("ALTER TABLE users DROP CONSTRAINT reject_full_energy"))
+
+    energy_recovery.run()
+    assert energy_recovery.balances() == [50]
+    energy_recovery.bot.fetch_user.assert_awaited_once_with(player)
+
+
+def test_energy_full_dms_observe_committed_energy_and_isolate_discord_failures(energy_recovery, caplog):
+    from models.users_model import User
+
+    first, second, opted_out = energy_recovery.seed_players(49, 49, 49)
+    with energy_recovery.sessions.begin() as session:
+        session.get(User, opted_out).notif = False
+
+    observed = []
+    recipient = SimpleNamespace(send=AsyncMock())
+
+    async def fetch_user(user_id):
+        # Observe the database through a separate session before each Discord lookup.
+        observed.append(energy_recovery.balances())
+        if len(observed) == 1:
+            raise RuntimeError("Injected Discord fetch failure")
+        return recipient
+
+    energy_recovery.bot.fetch_user.side_effect = fetch_user
+    energy_recovery.run()
+    energy_recovery.run()
+
+    assert observed == [[50, 50, 50], [50, 50, 50]]
+    assert {call.args[0] for call in energy_recovery.bot.fetch_user.await_args_list} == {first, second}
+    recipient.send.assert_awaited_once()
+    assert "Injected Discord fetch failure" in caplog.text
 
 
 def test_manual_backup_and_restore_commands(database):

@@ -1,13 +1,14 @@
 import random
 import discord
 import time
+from datetime import timezone
 
-
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update
+from sqlalchemy.dialects.postgresql import insert
 
 from database.sessionmaker import Session
 
-from models.users_model import User
+from models.users_model import EnergyRecoveryState, User
 from models.inventory_model import Items
 
 from services.economy_services import add_gold, check_wallet, remove_gold
@@ -21,6 +22,10 @@ from services.quest_services import update_quest_progress
 from domain.battle.gear_shards import shard_item_ids
 
 from utils.custom_errors import VeyraError
+
+
+ENERGY_TICK_MINUTES = 6
+ENERGY_RECOVERY_AMOUNTS = {"ENERGY REGEN ELITE": 2, "ENERGY REGEN DEMON": 5}
 
 
 # Global in-memory robbery shield tracker
@@ -42,11 +47,10 @@ class JobsClass:
 
         :param energy_gain: Amount of energy to gain. Default is 1.
         """
-        with Session() as session:
-            user = session.get(User, self.user_id)
-            if user:
-                    user.energy = user.energy + energy_gain
-                    session.commit()
+        with Session.begin() as session:
+            session.execute(
+                update(User).where(User.user_id == self.user_id).values(energy=User.energy + energy_gain)
+            )
 
     def consume_energy(self, energy_cost: int):
         """
@@ -55,16 +59,14 @@ class JobsClass:
         :param energy_cost: The amount of energy to consume.
         :return: True if energy was successfully consumed, False otherwise.
         """
-        with Session() as session:
-            user = session.get(User, self.user_id)
-            if user:
-                if user.energy >= energy_cost:
-                    user.energy -= energy_cost
-                    session.commit()
-                    return True
-
-                return False
-            return False
+        with Session.begin() as session:
+            spent = session.scalar(
+                update(User)
+                .where(User.user_id == self.user_id, User.energy >= energy_cost)
+                .values(energy=User.energy - energy_cost)
+                .returning(User.user_id)
+            )
+            return spent is not None
 
     def check_energy(self):
         """
@@ -387,52 +389,53 @@ class JobsClass:
         update_quest_progress(self.user_id, "JOB_COMPLETE", 1)
         return f"You explored and found something! ({item.item_name})"
 
+def _current_energy_tick(session):
+    now = session.scalar(select(func.clock_timestamp())).astimezone(timezone.utc)
+    return now.replace(minute=now.minute - now.minute % ENERGY_TICK_MINUTES, second=0, microsecond=0)
+
+
 async def regen_energy_for_all(bot):
-    with Session() as session:
-        # Fetch only users who are NOT already at max energy
-        rows = session.execute(
-            select(User.user_id, User.energy, User.level)
-            .where(User.energy < (35 + (15 * User.level)))
-        ).all()
-
-        for user_id, energy, level in rows:
-            max_energy = 35 + (15 * level)
-            # Check active energy regen effect
-            effect = get_active_user_effect(session, user_id)
-
-            regen_amount = 1
-
-            if effect == "ENERGY REGEN ELITE":
-                regen_amount = 2
-            elif effect == "ENERGY REGEN DEMON":
-                regen_amount = 5
-
-            new_energy = min(energy + regen_amount, max_energy)
-
-            # Update energy
-            session.execute(
-                User.__table__.update()
-                .where(User.user_id == user_id)
-                .values(energy=new_energy)
+    full_energy_users = []
+    with Session.begin() as session:
+        tick = _current_energy_tick(session)
+        # Advance the shared checkpoint in the same transaction as the energy credits.
+        applied_tick = session.scalar(
+            insert(EnergyRecoveryState)
+            .values(id=1, last_tick=tick)
+            .on_conflict_do_update(
+                index_elements=[EnergyRecoveryState.id],
+                set_={"last_tick": tick},
+                where=EnergyRecoveryState.last_tick < tick,
             )
+            .returning(EnergyRecoveryState.last_tick)
+        )
+        if applied_tick is None:
+            return
 
-            # Fire notification ONLY if just reached max
-            if energy < max_energy and new_energy == max_energy:
-                await send_notification(bot, user_id, "ENERGY_FULL", session)
+        max_energy = 35 + 15 * User.level
+        user_ids = session.scalars(select(User.user_id).where(User.energy < max_energy)).all()
+        for user_id in user_ids:
+            effect = get_active_user_effect(session, user_id)
+            regen_amount = ENERGY_RECOVERY_AMOUNTS.get(effect, 1)
+            restored = session.execute(
+                update(User)
+                .where(User.user_id == user_id, User.energy < max_energy)
+                .values(energy=func.least(User.energy + regen_amount, max_energy))
+                .returning(User.energy, max_energy.label("max_energy"))
+            ).one_or_none()
+            if restored is not None and restored.energy == restored.max_energy:
+                full_energy_users.append(user_id)
 
-        session.commit()
+    for user_id in full_energy_users:
+        await send_notification(bot, user_id, "ENERGY_FULL")
 
 
 async def notify_users_with_capped_or_overflow_energy(bot):
-    """
-    Loops through all users whose energy is at or above their maximum
-    and sends them an ENERGY_FULL notification.
-    """
+    """Send full-energy notifications to users already at or over their cap."""
     with Session() as session:
-        rows = session.execute(
-            select(User.user_id, User.energy, User.level)
-            .where(User.energy >= (35 + (15 * User.level)))
+        user_ids = session.scalars(
+            select(User.user_id).where(User.energy >= 35 + 15 * User.level)
         ).all()
 
-        for user_id, energy, level in rows:
-            await send_notification(bot, user_id, "ENERGY_FULL", session)
+    for user_id in user_ids:
+        await send_notification(bot, user_id, "ENERGY_FULL")
