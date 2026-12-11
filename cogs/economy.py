@@ -120,25 +120,25 @@ class Economy(commands.Cog):
     # -----------------------------
     # Loan commands
     # -----------------------------
-    @commands.slash_command(name="loan", description="Take a one-time starter loan.")
-    @non_spam_command()
-    async def loan(self, ctx: discord.ApplicationContext):
-        """Take a starter pack loan (one-time). Shows terms before confirmation."""
-        # todo: this shit basic af only for starter loan later when adding more loan types check credit score and stuff
+    # @commands.slash_command(name="loan", description="Take a one-time starter loan.")
+    # @non_spam_command()
+    # async def loan(self, ctx: discord.ApplicationContext):
+    #     """Take a starter pack loan (one-time). Shows terms before confirmation."""
+    #     # todo: this shit basic af only for starter loan later when adding more loan types check credit score and stuff
 
-        if check_starter_loan_given(ctx.author.id):
-            await ctx.respond("You already took your one time loan")
-            return
+    #     if check_starter_loan_given(ctx.author.id):
+    #         await ctx.respond("You already took your one time loan")
+    #         return
 
-        embed = build_loan_terms_embed()
-        view = self.StarterLoanTermsView(self)
-        await ctx.respond(embed=embed, view=view)
+    #     embed = build_loan_terms_embed()
+    #     view = self.StarterLoanTermsView(self)
+    #     await ctx.respond(embed=embed, view=view)
 
-    @commands.command()
-    async def repayloan(self, ctx: commands.Context):
-        """Legacy prefix command to repay current loan."""
-        result = repay_loan(ctx.author.id)
-        await ctx.send(result)
+    # @commands.command()
+    # async def repayloan(self, ctx: commands.Context):
+    #     """Legacy prefix command to repay current loan."""
+    #     result = repay_loan(ctx.author.id)
+    #     await ctx.send(result)
 
     # -----------------------------
     # Gold transfer
