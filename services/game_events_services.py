@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import nullcontext
 from typing import Any
 
 from database.sessionmaker import Session
@@ -16,12 +17,13 @@ def create_game_event(
     event_data: dict[str, Any] | None = None,
     *,
     keep_recent: int | None = None,
+    session=None,
 ) -> int:
-    """Persist a user-facing gameplay memory event."""
+    """Persist a user-facing gameplay memory event in the caller's transaction when supplied."""
     payload = event_data or {}
     keep_recent = max(keep_recent, 1) if keep_recent is not None else None
 
-    with Session() as session:
+    with (Session() if session is None else nullcontext(session)) as db_session:
         try:
             event = GameEvent(
                 user_id=user_id,
@@ -29,16 +31,20 @@ def create_game_event(
                 summary=summary,
                 event_data=payload,
             )
-            session.add(event)
-            session.flush()
+            db_session.add(event)
+            db_session.flush()
 
             if keep_recent is not None:
-                _trim_event_type(session, user_id, event_type, keep_recent)
+                _trim_event_type(db_session, user_id, event_type, keep_recent)
 
-            session.commit()
-            return event.id
+            event_id = event.id
+            if session is None:
+                db_session.commit()
+            return event_id
         except Exception:
-            session.rollback()
+            if session is not None:
+                raise
+            db_session.rollback()
             logger.exception("Failed to persist game event for user %s", user_id)
             return 0
 

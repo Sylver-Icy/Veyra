@@ -218,7 +218,8 @@ def test_on_ready_starts_scheduler_once(
 
             assert scheduler.running
             job_ids = [job.id for job in scheduler.get_jobs()]
-            assert len(job_ids) == len(set(job_ids)) == 10
+            assert len(job_ids) == len(set(job_ids)) == 11
+            assert "retry_lottery_results" in job_ids
             assert setup.mock_calls == [call.shop(), call.buyback(), call.start()]
             assert sync.await_count == invite_cache.await_count == 3
             lottery.assert_awaited_once_with(bot)

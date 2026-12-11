@@ -150,13 +150,26 @@ class LotteryRound(Base):
     __tablename__ = 'lottery_rounds'
     __table_args__ = (
         CheckConstraint('ticket_price > 0', name='lottery_rounds_ticket_price_check'),
-        CheckConstraint("status IN ('open', 'closed', 'cleared')", name='lottery_rounds_status_check'),
+        CheckConstraint("status IN ('open', 'closed', 'cleared', 'settled', 'needs_review')", name='lottery_rounds_status_check'),
+        CheckConstraint("""
+            (status = 'settled' AND settled_at IS NOT NULL AND prize_pool IS NOT NULL AND (
+                    (winner_id IS NULL AND winning_ticket IS NULL AND prize_pool = 0)
+                    OR (winner_id IS NOT NULL AND winning_ticket IS NOT NULL AND prize_pool > 0)
+                )) OR (
+                    status <> 'settled' AND settled_at IS NULL AND prize_pool IS NULL
+                    AND winner_id IS NULL AND winning_ticket IS NULL
+                )
+        """, name='lottery_rounds_outcome_check'),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     cutoff = Column(TIMESTAMP(timezone=True), nullable=False, unique=True)
     ticket_price = Column(Integer, nullable=False)
     status = Column(String(16), nullable=False, server_default='open')
+    winner_id = Column(BigInteger, nullable=True)
+    winning_ticket = Column(Integer, nullable=True)
+    prize_pool = Column(BigInteger, nullable=True)
+    settled_at = Column(TIMESTAMP(timezone=True), nullable=True)
 
 
 class LotteryEntries(Base):
@@ -170,6 +183,21 @@ class LotteryEntries(Base):
     user_id = Column(BigInteger, primary_key=True)
     tickets = Column(JSONB, default=list)
     legacy_ticket_price = Column(Integer, nullable=True)
+
+
+class LotteryAnnouncement(Base):
+    __tablename__ = 'lottery_announcements'
+
+    round_id = Column(
+        Integer,
+        ForeignKey('lottery_rounds.id', name='lottery_announcements_round_id_fkey', ondelete='CASCADE'),
+        primary_key=True,
+    )
+    guild_id = Column(BigInteger, primary_key=True)
+    channel_id = Column(BigInteger, nullable=False)
+    message_id = Column(BigInteger, nullable=True)
+    lease_until = Column(TIMESTAMP(timezone=True), nullable=True)
+
 
 class Friendship(Base):
     __tablename__ = 'friendship'

@@ -1,12 +1,15 @@
 import random
-from datetime import timedelta, timezone
+from contextlib import nullcontext
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, exists, func, select
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from database.sessionmaker import Session
-from models.users_model import LotteryEntries, LotteryRound
-from services.economy_services import remove_gold
+from models.users_model import LotteryAnnouncement, LotteryEntries, LotteryRound
+from services.economy_services import add_gold, remove_gold
+from services.game_events_services import create_game_event
+from services.users_services import update_biggest_lottery_win
 from utils.custom_errors import NotEnoughGoldError, UserNotFoundError, UserNotRegisteredError
 
 
@@ -119,10 +122,10 @@ def get_user_tickets(user_id: int, round_id: int) -> list[int]:
         return (entry.tickets or []) if entry else []
 
 
-def get_lottery_result(round_id: int) -> tuple[int, int, int, dict[int, int]] | None:
+def get_lottery_result(round_id: int, *, session=None) -> tuple[int, int, int, dict[int, int]] | None:
     """Draw uniformly from the closed round and calculate the prize from the same entries."""
-    with Session() as session:
-        entries = session.execute(
+    with (Session() if session is None else nullcontext(session)) as db_session:
+        entries = db_session.execute(
             _entries_for_round(round_id).where(LotteryRound.status == "closed")
         ).all()
 
@@ -135,11 +138,125 @@ def get_lottery_result(round_id: int) -> tuple[int, int, int, dict[int, int]] | 
     return winner_id, winning_ticket, _prize_pool(entries), ticket_counts
 
 
-def clear_lottery_round(round_id: int) -> None:
-    """Clear only the tickets for the closed round whose result was published."""
+def _record_lottery_payout(
+    session, round_id: int, winner_id: int, ticket_id: int, prize: int, participants: dict[int, int],
+) -> None:
+    add_gold(winner_id, prize, session=session)
+    update_biggest_lottery_win(winner_id, prize, session=session)
+    winner_ticket_count = participants[winner_id]
+    create_game_event(
+        winner_id,
+        "lottery_win",
+        f"Won the lottery with {winner_ticket_count} ticket(s) and pocketed {prize} gold.",
+        {
+            "round_id": round_id,
+            "ticket_id": ticket_id,
+            "ticket_count": winner_ticket_count,
+            "prize": prize,
+        },
+        session=session,
+    )
+
+    for user_id, ticket_count in participants.items():
+        if user_id == winner_id:
+            continue
+        create_game_event(
+            user_id,
+            "lottery_loss",
+            f"Bought {ticket_count} lottery ticket(s) and still lost the draw.",
+            {
+                "round_id": round_id,
+                "ticket_count": ticket_count,
+                "prize_pool": prize,
+                "winning_ticket": ticket_id,
+            },
+            session=session,
+        )
+
+
+def settle_lottery_round(round_id: int, targets: list[dict[str, int]]) -> bool:
+    """Commit the payout, saved result, and pending announcements together."""
     with Session.begin() as session:
         lottery_round = session.get(LotteryRound, round_id, with_for_update=True)
         if lottery_round is None or lottery_round.status != "closed":
-            return
+            return False
+
+        result = get_lottery_result(round_id, session=session)
+        if result is None:
+            winner_id, ticket_id, prize = None, None, 0
+        else:
+            winner_id, ticket_id, prize, participants = result
+            _record_lottery_payout(session, round_id, winner_id, ticket_id, prize, participants)
+
+        lottery_round.winner_id = winner_id
+        lottery_round.winning_ticket = ticket_id
+        lottery_round.prize_pool = prize
+        lottery_round.settled_at = _database_now(session)
+        lottery_round.status = "settled"
         session.execute(delete(LotteryEntries).where(LotteryEntries.round_id == round_id))
-        lottery_round.status = "cleared"
+        session.add_all(
+            LotteryAnnouncement(round_id=round_id, guild_id=target["guild_id"], channel_id=target["channel_id"])
+            for target in targets
+        )
+        return True
+
+
+def read_settled_lottery_result(round_id: int) -> tuple[int | None, int | None, int] | None:
+    with Session() as session:
+        result = session.execute(
+            select(LotteryRound.winner_id, LotteryRound.winning_ticket, LotteryRound.prize_pool)
+            .where(LotteryRound.id == round_id, LotteryRound.status == "settled")
+        ).one_or_none()
+        return tuple(result) if result is not None else None
+
+
+def list_pending_lottery_announcements() -> list[tuple[int, int, int]]:
+    with Session() as session:
+        return [
+            (round_id, guild_id, channel_id)
+            for round_id, guild_id, channel_id in session.execute(
+                select(LotteryAnnouncement.round_id, LotteryAnnouncement.guild_id, LotteryAnnouncement.channel_id)
+                .join(LotteryRound)
+                .where(LotteryAnnouncement.message_id.is_(None))
+                .order_by(LotteryRound.cutoff, LotteryAnnouncement.guild_id)
+            )
+        ]
+
+
+def claim_lottery_announcement(round_id: int, guild_id: int) -> datetime | None:
+    """Lease a pending announcement without keeping a transaction open during Discord calls."""
+    with Session.begin() as session:
+        announcement = session.get(LotteryAnnouncement, (round_id, guild_id), with_for_update=True)
+        if announcement is None or announcement.message_id is not None:
+            return None
+        now = _database_now(session)
+        if announcement.lease_until is not None and announcement.lease_until > now:
+            return None
+        announcement.lease_until = now + timedelta(minutes=2)
+        return announcement.lease_until
+
+
+def _update_leased_announcement(round_id: int, guild_id: int, lease_until: datetime):
+    return update(LotteryAnnouncement).where(
+        LotteryAnnouncement.round_id == round_id,
+        LotteryAnnouncement.guild_id == guild_id,
+        LotteryAnnouncement.message_id.is_(None),
+        LotteryAnnouncement.lease_until == lease_until,
+    )
+
+
+def mark_lottery_announcement_delivered(
+    round_id: int, guild_id: int, lease_until: datetime, message_id: int,
+) -> bool:
+    with Session.begin() as session:
+        marked = session.scalar(
+            _update_leased_announcement(round_id, guild_id, lease_until)
+            .values(message_id=message_id, lease_until=None)
+            .returning(LotteryAnnouncement.round_id)
+        )
+        return marked is not None
+
+
+def release_lottery_announcement(round_id: int, guild_id: int, lease_until: datetime) -> None:
+    with Session.begin() as session:
+        session.execute(_update_leased_announcement(round_id, guild_id, lease_until).values(lease_until=None))

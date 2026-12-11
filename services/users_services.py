@@ -5,6 +5,7 @@ statistics in the database.
 """
 
 import logging
+from contextlib import nullcontext
 from datetime import datetime
 
 from sqlalchemy import func, update
@@ -104,16 +105,17 @@ def update_longest_quest_streak(user_id: int, new_streak: int) -> None:
         session.commit()
 
 
-def update_biggest_lottery_win(user_id: int, new_amount: int) -> None:
+def update_biggest_lottery_win(user_id: int, new_amount: int, *, session=None) -> None:
     """Update the user's biggest lottery win if the new amount is higher.
 
     Args:
         user_id: Discord user id.
         new_amount: Amount won in the latest lottery.
+        session: Optional transaction owned by the caller.
     """
-    with Session() as session:
-        ensure_user_stats(session, user_id)
-        session.execute(
+    with (Session() if session is None else nullcontext(session)) as db_session:
+        ensure_user_stats(db_session, user_id)
+        db_session.execute(
             update(UserStats)
             .where(UserStats.user_id == user_id)
             .values(
@@ -121,7 +123,8 @@ def update_biggest_lottery_win(user_id: int, new_amount: int) -> None:
                 updated_at=func.now(),
             )
         )
-        session.commit()
+        if session is None:
+            db_session.commit()
 
 
 def inc_battles_won(user_id: int, amount: int = 1) -> None:

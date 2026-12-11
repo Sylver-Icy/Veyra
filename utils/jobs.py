@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
@@ -71,6 +73,14 @@ def schedule_jobs(bot):
         send_result,
         id="send_result",
         trigger=midnight_trigger,
+        args=[bot],
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        send_result,
+        id="retry_lottery_results",
+        trigger=IntervalTrigger(minutes=1),
+        next_run_time=datetime.now(timezone("UTC")),
         args=[bot],
         replace_existing=True,
     )
