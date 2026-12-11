@@ -13,6 +13,8 @@ Design Goals:
 - Only Veyra's main server is tracked
 """
 
+from contextlib import nullcontext
+
 from sqlalchemy import select, func
 
 from database.sessionmaker import Session
@@ -60,37 +62,34 @@ def add_new_invite(inviter_id: int, invited_id: int):
         session.commit()
 
 
-def mark_inv_successful(inviter_id: int, invited_id: int):
+def mark_inv_successful(inviter_id: int, invited_id: int, session=None):
     """
     Marks an invite as successful.
 
     Called when invited user reaches level 5.
     """
 
-    with Session() as session:
-        row = session.get(Invites, (inviter_id, invited_id))
-
-        if not row:
-            return
-
-        row.rewarded = True
-
-        session.commit()
+    with (Session() if session is None else nullcontext(session)) as db_session:
+        row = db_session.get(Invites, (inviter_id, invited_id))
+        if row:
+            row.rewarded = True
+            if session is None:
+                db_session.commit()
 
 
-def get_inviter(invited_id: int):
+def get_inviter(invited_id: int, session=None):
     """
     Returns inviter_id for a given invited user
     if they were invited and not yet rewarded.
     """
 
-    with Session() as session:
+    with (Session() if session is None else nullcontext(session)) as db_session:
         stmt = select(Invites.inviter_id).where(
             Invites.invited_id == invited_id,
             Invites.rewarded == False
         )
 
-        return session.execute(stmt).scalar_one_or_none()
+        return db_session.execute(stmt).scalar_one_or_none()
 
 
 def count_total_invites(user_id: int, session):

@@ -1005,6 +1005,156 @@ def test_concurrent_marketplace_creates_respect_seller_listing_limit(marketplace
     assert listed.inventory == {marketplace.seller: 1}
 
 
+
+@pytest.fixture
+def quest_claim(database, monkeypatch):
+    from domain.quests.rules import get_quest_by_id
+    from models.inventory_model import Inventory, Items
+    from models.users_model import Invites, User, UserQuest, Wallet
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+
+    from cogs import games
+    from services import exp_services, quest_services, refferal_services
+
+    for module in (games, exp_services, refferal_services):
+        monkeypatch.setattr(module, "Session", sessions)
+
+    user_id, inviter_id = 91001, 91002
+    quest_config = get_quest_by_id("box_addict")
+    active_config = get_quest_by_id("gold_grinder")
+    item_id = 179
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    with sessions.begin() as session:
+        session.add_all([
+            User(user_id=user_id, user_name="Quest player", joined=now, exp=450, level=4, energy=20),
+            User(user_id=inviter_id, user_name="Inviter", joined=now),
+            Items(item_id=item_id, item_name="Platinum Box", item_description="Quest reward", item_rarity="Legendary"),
+        ])
+        session.flush()
+        completed = UserQuest(
+            user_id=user_id, quest_id=quest_config["id"], progress=7, target=7,
+            started_at=now, expires_at=now + timedelta(days=1), completed=True, completed_at=now,
+        )
+        active = UserQuest(
+            user_id=user_id, quest_id=active_config["id"], target=active_config["target"],
+            started_at=now - timedelta(minutes=1), expires_at=now + timedelta(days=1),
+        )
+        session.add_all([completed, active, Invites(inviter_id=inviter_id, invited_id=user_id),
+                         Wallet(user_id=user_id, gold=50)])
+        session.flush()
+        quest_row_id, active_row_id = completed.id, active.id
+
+    async def open_view():
+        ctx = SimpleNamespace(author=SimpleNamespace(id=user_id), defer=AsyncMock(), respond=AsyncMock())
+        cog = games.Games(None)
+        await cog.quest.callback(cog, ctx)
+        return ctx.respond.await_args.kwargs["view"]
+
+    async def click(view):
+        response = SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock())
+        await view.children[0].callback(SimpleNamespace(user=SimpleNamespace(id=user_id), response=response))
+        return response
+
+    def claim():
+        async def run():
+            return await click(games.ClaimRewardView(user_id, quest_row_id, quest_config))
+        return asyncio.run(run())
+
+    def state():
+        with sessions() as session:
+            user = session.get(User, user_id)
+            inventory = session.get(Inventory, (user_id, item_id))
+            return {
+                "gold": session.get(Wallet, user_id).gold,
+                "exp": user.exp,
+                "level": user.level,
+                "energy": user.energy,
+                "boxes": inventory.item_quantity if inventory else 0,
+                "claimed": session.get(UserQuest, quest_row_id).rewards_claimed,
+                "progress": session.get(UserQuest, active_row_id).progress,
+                "referral": session.get(Invites, (inviter_id, user_id)).rewarded,
+            }
+
+    return SimpleNamespace(
+        engine=engine, sessions=sessions, user_id=user_id, quest_services=quest_services,
+        now=now, open_view=open_view, click=click, claim=claim, state=state,
+        paid_state=dict(gold=450, exp=630, level=5, energy=35, boxes=1, claimed=True, progress=400, referral=True),
+    )
+
+
+def test_quest_reward_claim_commits_all_rewards_and_progression(quest_claim):
+    async def run():
+        return await quest_claim.click(await quest_claim.open_view())
+
+    response = asyncio.run(run())
+    response.edit_message.assert_awaited_once()
+    assert response.edit_message.await_args.kwargs["embed"].title == "🎉 Quest Complete: Box Addict"
+    assert quest_claim.state() == quest_claim.paid_state
+
+
+def test_concurrent_quest_reward_claims_pay_once_and_only_for_the_displayed_quest(quest_claim):
+    from models.users_model import UserQuest
+
+    now = quest_claim.now
+    with quest_claim.sessions.begin() as session:
+        older = UserQuest(
+            user_id=quest_claim.user_id, quest_id="box_addict", progress=7, target=7,
+            expires_at=now, completed=True, completed_at=now - timedelta(days=1),
+        )
+        session.add(older)
+        session.flush()
+        older_id = older.id
+
+    first, second = run_contending_operations(
+        quest_claim.engine, quest_claim.sessions, quest_claim.claim, quest_claim.claim, locked_table="quests",
+    )
+    first.edit_message.assert_awaited_once()
+    second.send_message.assert_awaited_once_with("No rewards to claim!", ephemeral=True)
+    assert quest_claim.state() == quest_claim.paid_state
+    with quest_claim.sessions() as session:
+        assert not session.get(UserQuest, older_id).rewards_claimed
+
+
+@pytest.mark.parametrize("failure", ["item-grant", "inventory-constraint", "commit"])
+def test_quest_reward_failure_rolls_back_and_same_button_can_retry(quest_claim, monkeypatch, failure, caplog):
+    starting = quest_claim.state()
+    if failure == "inventory-constraint":
+        with quest_claim.engine.begin() as connection:
+            connection.execute(text("ALTER TABLE inventory ADD CONSTRAINT reject_quest_item CHECK (item_id <> 179)"))
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("Injected quest claim failure")
+
+    async def run():
+        view = await quest_claim.open_view()
+        with monkeypatch.context() as patch:
+            if failure == "item-grant":
+                patch.setattr(quest_claim.quest_services, "give_item", fail)
+            elif failure == "commit":
+                event.listen(quest_claim.sessions, "before_commit", fail, once=True)
+            response = await quest_claim.click(view)
+
+        response.edit_message.assert_not_awaited()
+        response.send_message.assert_awaited_once()
+        assert response.send_message.await_args.kwargs["ephemeral"] is True
+        assert not view.is_finished()
+        assert "Failed to claim quest" in caplog.text
+        assert quest_claim.state() == starting
+
+        if failure == "inventory-constraint":
+            with quest_claim.engine.begin() as connection:
+                connection.execute(text("ALTER TABLE inventory DROP CONSTRAINT reject_quest_item"))
+        response = await quest_claim.click(view)
+        response.edit_message.assert_awaited_once()
+        assert quest_claim.state() == quest_claim.paid_state
+
+    asyncio.run(run())
+
+
 def test_manual_backup_and_restore_commands(database):
     engine, directory = database
     migrate.upgrade_database(engine)

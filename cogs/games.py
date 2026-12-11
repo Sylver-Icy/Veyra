@@ -1,3 +1,4 @@
+import logging
 import random
 from datetime import datetime
 
@@ -25,6 +26,8 @@ from domain.quests.rules import get_quest_by_id
 from utils.custom_errors import NotEnoughGoldError, UserNotFoundError
 from utils.emotes import GOLD_EMOJI
 
+
+logger = logging.getLogger(__name__)
 
 QUEST_SKIP_COST = 88
 
@@ -84,9 +87,10 @@ class SkipQuestView(discord.ui.View):
 
 
 class ClaimRewardView(discord.ui.View):
-    def __init__(self, user_id: int, quest_config: dict):
+    def __init__(self, user_id: int, quest_row_id: int, quest_config: dict):
         super().__init__(timeout=120)
         self.user_id = user_id
+        self.quest_row_id = quest_row_id
         self.quest_config = quest_config
 
     @discord.ui.button(label="Claim Reward", style=discord.ButtonStyle.success, emoji="🎁")
@@ -95,9 +99,15 @@ class ClaimRewardView(discord.ui.View):
             await interaction.response.send_message("This isn't your quest!", ephemeral=True)
             return
 
-        with Session() as session:
-            granted, quest = claim_quest_rewards(session, self.user_id)
-            session.commit()
+        try:
+            with Session.begin() as session:
+                granted, _ = claim_quest_rewards(session, self.user_id, self.quest_row_id)
+        except Exception:
+            logger.exception("Failed to claim quest %s for user %s", self.quest_row_id, self.user_id)
+            await interaction.response.send_message(
+                "Couldn’t claim your quest rewards. Did YOUUU cheat?!!.", ephemeral=True
+            )
+            return
 
         if granted is None:
             await interaction.response.send_message("No rewards to claim!", ephemeral=True)
@@ -281,6 +291,7 @@ class Games(commands.Cog):
                 "total": user_quest.target,
             }
 
+            quest_row_id = user_quest.id
             is_completed = user_quest.completed and not user_quest.rewards_claimed
             is_claimed = user_quest.completed and user_quest.rewards_claimed
             is_expired = not user_quest.completed and user_quest.expires_at <= now
@@ -318,7 +329,7 @@ class Games(commands.Cog):
             embed.color = discord.Color.green()
             embed.title = f"\U0001f389 {quest_data['name']} \u2014 Complete!"
             embed.set_footer(text="Click below to claim your rewards!")
-            view = ClaimRewardView(user_id=ctx.author.id, quest_config=quest_data)
+            view = ClaimRewardView(user_id=ctx.author.id, quest_row_id=quest_row_id, quest_config=quest_data)
 
         else:
             embed = create_quest_embed(quest_data, progress_data, expires_at=expires_at)

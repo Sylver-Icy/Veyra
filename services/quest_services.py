@@ -1,4 +1,3 @@
-import logging
 from datetime import datetime, timedelta
 
 from models.users_model import UserQuest
@@ -6,8 +5,6 @@ from domain.quests.rules import get_random_quest, get_quest_by_id
 from database.sessionmaker import Session
 from services.economy_services import add_gold
 from services.inventory_services import give_item
-
-logger = logging.getLogger(__name__)
 
 
 def create_quest(session, user_id: int, hardcreate: bool = False):
@@ -83,65 +80,49 @@ def grant_quest_rewards(user_id: int, quest_id: str, session):
     """
     Distribute all rewards for a completed quest.
 
-    Reads the reward list from quest config and grants each:
-      - "gold"  → add_gold()
-      - "xp"    → add_exp()
-      - "item"  → give_item()
-
-    Args:
-        user_id: The user to reward
-        quest_id: The quest config ID to look up rewards
-
-    Returns:
-        list of reward dicts that were granted, for display purposes
+    Use the claim transaction for every grant and propagate any failure.
+    Returns the granted reward definitions for display.
     """
     quest_config = get_quest_by_id(quest_id)
     if not quest_config:
-        return []
+        raise ValueError(f"Unknown quest definition: {quest_id}")
 
-    rewards = quest_config.get("reward", [])
-    granted = []
+    rewards = quest_config["reward"]
+    for reward in rewards:
+        reward_type = reward["type"]
+        amount = reward["amount"]
+        if amount <= 0:
+            raise ValueError(f"Invalid {reward_type} reward amount for quest {quest_id}")
 
-    for r in rewards:
-        reward_type = r.get("type")
-        amount = r.get("amount", 0)
-
-        if reward_type == "gold" and amount > 0:
-            add_gold(user_id, amount, session)
-            granted.append(r)
-
-        elif reward_type == "xp" and amount > 0:
-            # lazy import to avoid circular import with exp_services
+        if reward_type == "gold":
+            add_gold(user_id, amount, session=session)
+        elif reward_type == "xp":
             from services.exp_services import give_exp
             give_exp(session, user_id, amount)
-            granted.append(r)
-
         elif reward_type == "item":
-            item_id = r.get("item_id")
-            if item_id and amount > 0:
-                try:
-                    give_item(user_id, item_id, amount, True, session)
-                    granted.append(r)
-                except Exception:
-                    logger.warning("Failed to give quest reward item %s to user %s", item_id, user_id)
+            give_item(user_id, reward["item_id"], amount, overflow=True, session=session)
+        else:
+            raise ValueError(f"Unknown reward type {reward_type} for quest {quest_id}")
 
-    return granted
+    return rewards
 
 
-def claim_quest_rewards(session, user_id: int):
-    """
-    Claims rewards for a completed quest that hasn't been claimed yet.
-    Returns (granted_rewards_list, quest) on success, (None, None) if nothing to claim.
+def claim_quest_rewards(session, user_id: int, quest_row_id: int):
+    """Claim the selected quest, holding its row lock until the caller commits.
+
+    The caller owns the transaction and must roll it back if any grant fails.
+    Returns (granted_rewards_list, quest) on success or (None, None) if unavailable.
     """
     quest = (
         session.query(UserQuest)
         .filter(
+            UserQuest.id == quest_row_id,
             UserQuest.user_id == user_id,
             UserQuest.completed == True,
             UserQuest.rewards_claimed == False
         )
-        .order_by(UserQuest.completed_at.desc())
-        .first()
+        .with_for_update()
+        .one_or_none()
     )
     if not quest:
         return None, None
