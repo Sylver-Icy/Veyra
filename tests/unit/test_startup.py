@@ -186,7 +186,7 @@ def test_on_ready_starts_scheduler_once(
     monkeypatch.setattr(jobs, "update_daily_shop", setup.shop)
     monkeypatch.setattr(jobs, "update_daily_buyback_shop", setup.buyback)
 
-    async def post_lottery(bot, ticket_price):
+    async def post_lottery(bot):
         assert scheduler.running
         await asyncio.sleep(0)
         if failed_step == "lottery":
@@ -221,7 +221,7 @@ def test_on_ready_starts_scheduler_once(
             assert len(job_ids) == len(set(job_ids)) == 10
             assert setup.mock_calls == [call.shop(), call.buyback(), call.start()]
             assert sync.await_count == invite_cache.await_count == 3
-            lottery.assert_awaited_once_with(bot, 10)
+            lottery.assert_awaited_once_with(bot)
         finally:
             if scheduler.running:
                 scheduler.shutdown()

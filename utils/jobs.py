@@ -57,14 +57,14 @@ def schedule_jobs(bot):
         send_lottery,
         id="send_lottery_weekend",
         trigger=CronTrigger(day_of_week="sat,sun", hour=0, minute=0, timezone=timezone("UTC")),
-        args=[bot, 50],
+        args=[bot],
         replace_existing=True,
     )
     scheduler.add_job(
         send_lottery,
         id="send_lottery_weekday",
         trigger=CronTrigger(day_of_week="mon-fri", hour=0, minute=0, timezone=timezone("UTC")),
-        args=[bot, 10],
+        args=[bot],
         replace_existing=True,
     )
     scheduler.add_job(

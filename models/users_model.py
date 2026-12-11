@@ -146,12 +146,30 @@ class Daily(Base):
     user_id = Column(BigInteger, primary_key=True)
     last_number_game = Column(TIMESTAMP, nullable=True)
 
+class LotteryRound(Base):
+    __tablename__ = 'lottery_rounds'
+    __table_args__ = (
+        CheckConstraint('ticket_price > 0', name='lottery_rounds_ticket_price_check'),
+        CheckConstraint("status IN ('open', 'closed', 'cleared')", name='lottery_rounds_status_check'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    cutoff = Column(TIMESTAMP(timezone=True), nullable=False, unique=True)
+    ticket_price = Column(Integer, nullable=False)
+    status = Column(String(16), nullable=False, server_default='open')
+
+
 class LotteryEntries(Base):
     __tablename__ = 'lottery_entries'
 
+    round_id = Column(
+        Integer,
+        ForeignKey('lottery_rounds.id', name='lottery_entries_round_id_fkey', ondelete='CASCADE'),
+        primary_key=True,
+    )
     user_id = Column(BigInteger, primary_key=True)
     tickets = Column(JSONB, default=list)
-    ticket_price = Column(Integer, default=10)
+    legacy_ticket_price = Column(Integer, nullable=True)
 
 class Friendship(Base):
     __tablename__ = 'friendship'

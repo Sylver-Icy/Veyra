@@ -273,7 +273,7 @@ async def on_ready():
 
     if started_scheduler:
         try:
-            await send_lottery(bot, 10)
+            await send_lottery(bot)
         except Exception:
             logger.exception("Failed to post initial lottery announcement")
 

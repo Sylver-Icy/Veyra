@@ -1,125 +1,145 @@
 import random
+from datetime import timedelta, timezone
+
+from sqlalchemy import delete, exists, func, select
+from sqlalchemy.dialects.postgresql import insert
 
 from database.sessionmaker import Session
-from models.users_model import LotteryEntries
+from models.users_model import LotteryEntries, LotteryRound
+from services.economy_services import remove_gold
+from utils.custom_errors import NotEnoughGoldError, UserNotFoundError, UserNotRegisteredError
 
-from services.economy_services import check_wallet, remove_gold
 
-from utils.custom_errors import UserNotFoundError, UserNotRegisteredError
+class LotteryRoundClosedError(Exception):
+    """The advertised round is no longer accepting tickets."""
 
-tickets_created = set()
 
-def create_ticket(user_id: int, ticket_price: int):
-    """
-    create a lottery draw ticket
+def _database_now(session):
+    return session.scalar(select(func.clock_timestamp())).astimezone(timezone.utc)
 
-    """
-    # return 0 if user doesn't have money for ticket
-    try:
-        wallet_gold = check_wallet(user_id)
-    except UserNotFoundError as exc:
-        raise UserNotRegisteredError(user_id) from exc
 
-    if ticket_price > wallet_gold:
-        return 0
-    try:
-        remove_gold(user_id, ticket_price)
-    except UserNotFoundError as exc:
-        raise UserNotRegisteredError(user_id) from exc
+def get_or_open_lottery_round() -> tuple[int, int]:
+    """Return the ID and price of the shared lottery for the current UTC day."""
+    with Session.begin() as session:
+        now = _database_now(session)
+        cutoff = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        ticket_price = 50 if now.weekday() >= 5 else 10
+        session.execute(
+            insert(LotteryRound)
+            .values(cutoff=cutoff, ticket_price=ticket_price)
+            .on_conflict_do_nothing(index_elements=[LotteryRound.cutoff])
+        )
+        round_id, stored_price = session.execute(
+            select(LotteryRound.id, LotteryRound.ticket_price).where(LotteryRound.cutoff == cutoff)
+        ).one()
+        return round_id, stored_price
 
-    ticket_id = random.randint(1000000, 9999999)
-    while ticket_id in tickets_created:
-        ticket_id = random.randint(1000000, 9999999)
-    tickets_created.add(ticket_id)
 
-    with Session() as session:
-        entry = session.get(LotteryEntries, user_id)
-        if entry:
-            entry.tickets = entry.tickets + [ticket_id]
+def create_ticket(user_id: int, round_id: int) -> int:
+    """Buy one ticket in the advertised round, or return zero for insufficient gold."""
+    with Session.begin() as session:
+        lottery_round = session.get(LotteryRound, round_id, with_for_update=True)
+        if (
+            lottery_round is None
+            or lottery_round.status != "open"
+            or _database_now(session) >= lottery_round.cutoff
+        ):
+            raise LotteryRoundClosedError(round_id)
+
+        try:
+            remove_gold(user_id, lottery_round.ticket_price, session=session)
+        except NotEnoughGoldError:
+            return 0
+        except UserNotFoundError as exc:
+            raise UserNotRegisteredError(user_id) from exc
+
+        # The round lock serializes numbering across purchases and across bot processes.
+        ticket_id = random.randint(1_000_000, 9_999_999)
+        while session.scalar(select(exists().where(
+            LotteryEntries.round_id == round_id,
+            LotteryEntries.tickets.contains([ticket_id]),
+        ))):
+            ticket_id = random.randint(1_000_000, 9_999_999)
+
+        entry = session.get(LotteryEntries, (round_id, user_id))
+        if entry is None:
+            session.add(LotteryEntries(round_id=round_id, user_id=user_id, tickets=[ticket_id]))
         else:
-            entry = LotteryEntries(
-                user_id=user_id,
-                tickets=[ticket_id],
-                ticket_price=ticket_price
-            )
-            session.add(entry)
+            entry.tickets = (entry.tickets or []) + [ticket_id]
 
-        session.commit()
         return ticket_id
 
 
-def get_lottery_stats():
-    """Return (tickets_sold, prize_pool)."""
-    with Session() as session:
-        entries = session.query(LotteryEntries).all()
-        if not entries:
-            return 0, 0
-
-        tickets_sold = 0
-        prize_pool = 0
-        for entry in entries:
-            count = len(entry.tickets or [])
-            tickets_sold += count
-            prize_pool += count * entry.ticket_price
-
-        return tickets_sold, prize_pool
-
-
-
-
-def get_user_tickets(user_id: int):
-    with Session() as session:
-        entry = session.query(LotteryEntries).filter_by(user_id=user_id).first()
-        return entry.tickets if entry else []
-
-
-def get_lottery_round_entries():
-    """Return current lottery participants with ticket counts before reset."""
-    with Session() as session:
-        entries = session.query(LotteryEntries).all()
-        return [
-            {
-                "user_id": entry.user_id,
-                "ticket_count": len(entry.tickets or []),
-                "ticket_price": entry.ticket_price,
-            }
-            for entry in entries
-            if entry.tickets
-        ]
-
-
-def pick_lottery_winner():
-    with Session() as session:
-        all_entries = session.query(LotteryEntries).all()
-        if not all_entries:
+def close_due_lottery_round() -> int | None:
+    """Stop sales in the oldest due round before settlement reads its tickets."""
+    with Session.begin() as session:
+        lottery_round = session.scalar(
+            select(LotteryRound)
+            .where(
+                LotteryRound.cutoff <= _database_now(session),
+                LotteryRound.status.in_(("open", "closed")),
+            )
+            .order_by(LotteryRound.cutoff)
+            .limit(1)
+            .with_for_update()
+        )
+        if lottery_round is None:
             return None
-
-        all_tickets = [(e.user_id, t) for e in all_entries for t in e.tickets]
-        if not all_tickets:
-            return None
-
-        winner_user_id, winning_ticket = random.choice(all_tickets)
-
-        return winner_user_id, winning_ticket
+        lottery_round.status = "closed"
+        return lottery_round.id
 
 
-def reset_lottery():
+def _entries_for_round(round_id: int):
+    # Migrated entries retain the recorded prices used by the old draw.
+    return (
+        select(
+            LotteryEntries.user_id,
+            LotteryEntries.tickets,
+            func.coalesce(LotteryEntries.legacy_ticket_price, LotteryRound.ticket_price).label("ticket_price"),
+        )
+        .join(LotteryRound)
+        .where(LotteryEntries.round_id == round_id)
+    )
+
+
+def _prize_pool(entries):
+    return sum(len(entry.tickets or []) * entry.ticket_price for entry in entries)
+
+
+def get_lottery_stats(round_id: int) -> tuple[int, int]:
+    """Return the ticket count and prize pool for the advertised round."""
     with Session() as session:
-        session.query(LotteryEntries).delete()
-        session.commit()
-    tickets_created.clear()
+        entries = session.execute(_entries_for_round(round_id)).all()
+        return sum(len(entry.tickets or []) for entry in entries), _prize_pool(entries)
 
 
-def calculate_prize_pool():
-    """Calculate the total gold in the prize pool based on all tickets sold."""
+def get_user_tickets(user_id: int, round_id: int) -> list[int]:
     with Session() as session:
-        entries = session.query(LotteryEntries).all()
-        if not entries:
-            return 0
+        entry = session.get(LotteryEntries, (round_id, user_id))
+        return (entry.tickets or []) if entry else []
 
-        total = 0
-        for entry in entries:
-            print(entry.tickets)
-            total += len(entry.tickets) * entry.ticket_price
-        print (total)
-        return total
+
+def get_lottery_result(round_id: int) -> tuple[int, int, int, dict[int, int]] | None:
+    """Draw uniformly from the closed round and calculate the prize from the same entries."""
+    with Session() as session:
+        entries = session.execute(
+            _entries_for_round(round_id).where(LotteryRound.status == "closed")
+        ).all()
+
+    tickets = [(entry.user_id, ticket) for entry in entries for ticket in (entry.tickets or [])]
+    if not tickets:
+        return None
+
+    winner_id, winning_ticket = random.choice(tickets)
+    ticket_counts = {entry.user_id: len(entry.tickets) for entry in entries if entry.tickets}
+    return winner_id, winning_ticket, _prize_pool(entries), ticket_counts
+
+
+def clear_lottery_round(round_id: int) -> None:
+    """Clear only the tickets for the closed round whose result was published."""
+    with Session.begin() as session:
+        lottery_round = session.get(LotteryRound, round_id, with_for_update=True)
+        if lottery_round is None or lottery_round.status != "closed":
+            return
+        session.execute(delete(LotteryEntries).where(LotteryEntries.round_id == round_id))
+        lottery_round.status = "cleared"

@@ -1,5 +1,5 @@
 from utils.embeds.lottery.lotteryembed import create_lottery_embed, create_result_embed
-from services.lottery_services import reset_lottery
+from services.lottery_services import clear_lottery_round, close_due_lottery_round, get_or_open_lottery_round
 
 # Temporary duct-tape multi-guild lottery targets
 LOTTERY_TARGETS = [
@@ -35,7 +35,8 @@ async def _delete_previous_posts(channel, bot_user_id: int, content_prefix: str,
         except Exception as e:
             print(f"⚠️ Failed to delete prior lottery message in {channel.guild.id}: {e}")
 
-async def send_lottery(bot, ticket_price: int):
+async def send_lottery(bot):
+    round_id, ticket_price = get_or_open_lottery_round()
     for target in LOTTERY_TARGETS:
         guild_id = target["guild_id"]
         channel_id = target["channel_id"]
@@ -59,7 +60,7 @@ async def send_lottery(bot, ticket_price: int):
             cached_message=old_msg,
         )
 
-        embed, view = create_lottery_embed(ticket_price)
+        embed, view = create_lottery_embed(round_id, ticket_price)
         msg = await channel.send(
             content="TIME TO TRY YOUR LUCK!!!!",
             embed=embed,
@@ -70,8 +71,10 @@ async def send_lottery(bot, ticket_price: int):
 
 
 async def send_result(bot):
-    # pick winner ONCE globally
-    embed, winner_id = create_result_embed()
+    round_id = close_due_lottery_round()
+    if round_id is None:
+        return
+    embed, winner_id = create_result_embed(round_id)
 
     for target in LOTTERY_TARGETS:
         guild_id = target["guild_id"]
@@ -106,4 +109,4 @@ async def send_result(bot):
 
         last_result_messages[guild_id] = msg
 
-    reset_lottery()
+    clear_lottery_round(round_id)

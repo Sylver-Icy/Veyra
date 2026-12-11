@@ -1155,6 +1155,200 @@ def test_quest_reward_failure_rolls_back_and_same_button_can_retry(quest_claim, 
     asyncio.run(run())
 
 
+@pytest.fixture
+def lottery(database, monkeypatch):
+    from models.users_model import User, Wallet
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+    from services import economy_services, game_events_services, lottery_services, users_services
+    from utils.embeds.lottery import sendlottery
+
+    for module in (economy_services, game_events_services, lottery_services, users_services):
+        monkeypatch.setattr(module, "Session", sessions)
+    monkeypatch.setattr(sendlottery, "last_lottery_messages", {})
+    monkeypatch.setattr(sendlottery, "last_result_messages", {})
+    clock = SimpleNamespace(now=datetime(2026, 12, 11, 23, 59, tzinfo=timezone.utc))
+    monkeypatch.setattr(lottery_services, "_database_now", lambda _session: clock.now)
+
+    player, other_player = 91001, 91002
+    with sessions.begin() as session:
+        for user_id in (player, other_player):
+            user = User(user_id=user_id, user_name=f"Player {user_id}", joined=clock.now.replace(tzinfo=None))
+            user.wallet = Wallet(gold=100)
+            session.add(user)
+
+    return SimpleNamespace(
+        engine=engine, sessions=sessions, clock=clock, service=lottery_services,
+        sender=sendlottery, player=player, other_player=other_player,
+    )
+
+
+def test_lottery_failed_ticket_insert_rolls_back_the_debit(lottery):
+    round_id, price = lottery.service.get_or_open_lottery_round()
+    assert price == 10
+    with lottery.engine.begin() as connection:
+        connection.execute(text("ALTER TABLE lottery_entries ADD CONSTRAINT test_ticket_insert_failure CHECK (false)"))
+
+    with pytest.raises(IntegrityError, match="test_ticket_insert_failure"):
+        lottery.service.create_ticket(lottery.player, round_id)
+
+    assert values(lottery.engine, "SELECT gold FROM wallet ORDER BY user_id") == [100, 100]
+    assert lottery.service.get_lottery_stats(round_id) == (0, 0)
+
+
+@pytest.mark.parametrize("purchase_first", [True, False], ids=["purchase-first", "closure-first"])
+def test_lottery_purchase_and_closure_use_the_same_round_lock(lottery, purchase_first):
+    round_id, price = lottery.service.get_or_open_lottery_round()
+
+    def purchase():
+        try:
+            return lottery.service.create_ticket(lottery.player, round_id)
+        except lottery.service.LotteryRoundClosedError:
+            return None
+
+    def close():
+        # This operation starts either before purchase or once purchase holds the row lock.
+        lottery.clock.now = datetime(2026, 12, 12, tzinfo=timezone.utc)
+        return lottery.service.close_due_lottery_round()
+
+    operations = (purchase, close) if purchase_first else (close, purchase)
+    first, second = run_contending_operations(
+        lottery.engine, lottery.sessions, *operations, locked_table="lottery_rounds",
+    )
+    ticket, closed_round = (first, second) if purchase_first else (second, first)
+    assert closed_round == round_id
+    assert values(lottery.engine, "SELECT status FROM lottery_rounds") == ["closed"]
+    if purchase_first:
+        assert 1_000_000 <= ticket <= 9_999_999
+        assert lottery.service.get_lottery_result(round_id) == (lottery.player, ticket, price, {lottery.player: 1})
+        assert values(lottery.engine, "SELECT gold FROM wallet ORDER BY user_id") == [90, 100]
+    else:
+        assert ticket is None
+        assert lottery.service.get_lottery_result(round_id) is None
+        assert values(lottery.engine, "SELECT gold FROM wallet ORDER BY user_id") == [100, 100]
+
+
+def lottery_discord(sender):
+    async def no_channel_history(**_kwargs):
+        for message in ():
+            yield message
+
+    channels, guilds = [], {}
+    for target in sender.LOTTERY_TARGETS:
+        channel_id = target["channel_id"]
+        channel = SimpleNamespace(
+            history=no_channel_history, send=AsyncMock(return_value=SimpleNamespace(delete=AsyncMock())),
+        )
+        channels.append(channel)
+        guilds[target["guild_id"]] = SimpleNamespace(get_channel=Mock(side_effect={channel_id: channel}.get))
+    return SimpleNamespace(user=SimpleNamespace(id=1), get_guild=Mock(side_effect=guilds.get)), channels
+
+
+def test_lottery_buttons_use_the_shared_round_price_and_reject_stale_purchases(lottery):
+    bot, channels = lottery_discord(lottery.sender)
+
+    async def click(view):
+        response = SimpleNamespace(send_message=AsyncMock())
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=lottery.player, mention=f"<@{lottery.player}>"),
+            response=response,
+        )
+        await view.children[0].callback(interaction)
+        response.send_message.assert_awaited_once()
+        return response.send_message.await_args.args[0]
+
+    async def exercise():
+        await lottery.sender.send_lottery(bot)
+        old_views = [channel.send.await_args.kwargs["view"] for channel in channels]
+        friday_round, friday_price = lottery.service.get_or_open_lottery_round()
+        assert friday_price == 10
+        assert [view.round_id for view in old_views] == [friday_round] * 2
+        assert [view.children[0].label for view in old_views] == ["🎟️ Buy Ticket 10"] * 2
+        assert "You bought a ticket" in await click(old_views[0])
+
+        lottery.clock.now = datetime(2026, 12, 12, tzinfo=timezone.utc)
+        # The previous day's button must reject purchases even before settlement marks it closed.
+        assert "closed" in (await click(old_views[1])).lower()
+        assert lottery.service.get_lottery_stats(friday_round) == (1, 10)
+
+        await lottery.sender.send_lottery(bot)
+        views = [channel.send.await_args.kwargs["view"] for channel in channels]
+        saturday_round, saturday_price = lottery.service.get_or_open_lottery_round()
+        assert saturday_round != friday_round
+        assert saturday_price == 50
+        assert [view.round_id for view in views] == [saturday_round] * 2
+        assert [view.children[0].label for view in views] == ["🎟️ Buy Ticket 50"] * 2
+        assert "You bought a ticket" in await click(views[1])
+        assert lottery.service.get_lottery_stats(saturday_round) == (1, 50)
+        assert lottery.service.create_ticket(lottery.player, saturday_round) == 0
+
+    asyncio.run(exercise())
+    assert values(lottery.engine, "SELECT ticket_price FROM lottery_rounds ORDER BY cutoff") == [10, 50]
+    assert values(lottery.engine, "SELECT gold FROM wallet ORDER BY user_id") == [40, 100]
+
+
+def test_lottery_result_and_cleanup_ignore_the_next_round(lottery):
+    old_round, _ = lottery.service.get_or_open_lottery_round()
+    winning_ticket = lottery.service.create_ticket(lottery.player, old_round)
+    lottery.clock.now = datetime(2026, 12, 12, tzinfo=timezone.utc)
+    next_round, next_price = lottery.service.get_or_open_lottery_round()
+    lottery.service.create_ticket(lottery.other_player, next_round)
+
+    bot, channels = lottery_discord(lottery.sender)
+
+    async def buy_during_result_post(**_kwargs):
+        # A ticket bought while Discord is posting the result belongs to the next round.
+        assert lottery.service.create_ticket(lottery.other_player, next_round)
+        return SimpleNamespace(delete=AsyncMock())
+
+    channels[0].send.side_effect = buy_during_result_post
+    asyncio.run(lottery.sender.send_result(bot))
+
+    for channel in channels:
+        result = channel.send.await_args.kwargs
+        assert f"<@{lottery.player}>" in result["content"]
+        assert str(winning_ticket) in result["embed"].description
+    assert lottery.service.get_lottery_stats(old_round) == (0, 0)
+    assert lottery.service.get_lottery_stats(next_round) == (2, 2 * next_price)
+    assert values(lottery.engine, "SELECT status FROM lottery_rounds ORDER BY cutoff") == ["cleared", "open"]
+    assert values(lottery.engine, "SELECT gold FROM wallet ORDER BY user_id") == [100, 0]
+    assert values(lottery.engine, "SELECT event_type FROM game_events") == ["lottery_win"]
+
+
+def test_lottery_migration_preserves_legacy_tickets_and_prize_pool(database, monkeypatch):
+    from models.users_model import LotteryRound
+
+    engine, _ = database
+    config = Config(str(ROOT / "alembic.ini"))
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0002")
+        connection.execute(text(
+            "INSERT INTO lottery_entries (user_id, tickets, ticket_price) "
+            "VALUES (91001, '[1234567, 1234568]', 10), (91002, '[1234569]', 50)"
+        ))
+        command.upgrade(config, "head")
+
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+    from services import lottery_services
+
+    monkeypatch.setattr(lottery_services, "Session", sessions)
+    with sessions() as session:
+        legacy_round = session.scalars(select(LotteryRound)).one()
+        assert legacy_round.status == "closed"
+        round_id = legacy_round.id
+
+    assert lottery_services.get_user_tickets(91001, round_id) == [1234567, 1234568]
+    assert lottery_services.get_user_tickets(91002, round_id) == [1234569]
+    assert lottery_services.get_lottery_stats(round_id) == (3, 70)
+    _, _, prize_pool, participants = lottery_services.get_lottery_result(round_id)
+    assert (prize_pool, participants) == (70, {91001: 2, 91002: 1})
+
+
 def test_manual_backup_and_restore_commands(database):
     engine, directory = database
     migrate.upgrade_database(engine)
