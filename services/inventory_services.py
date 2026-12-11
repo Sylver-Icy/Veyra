@@ -331,17 +331,21 @@ def use_item(user_id: int, item_id: int):
             if not item.item_usable:
                 return f"{item.item_name} can’t be used."
 
-            handler = UsableItemHandler.get_handler(item.item_name)
-            if not handler:
+            registration = UsableItemHandler.get_handler(item.item_name)
+            if registration is None:
                 return f"{item.item_name} is marked as usable but has no handler (dev issue)."
 
-            # Remove item INSIDE SAME SESSION
-            take_item(user_id, item.item_id, 1, session=session)
+            handler, uses_session = registration
+            if uses_session:
+                # Lock the player before the inventory row, as listing creation does.
+                if session.get(User, user_id, with_for_update={"key_share": True}) is None:
+                    raise UserNotFoundError(user_id)
+                take_items_bulk(user_id, {item.item_id: 1}, session)
+                result = handler(user_id, session=session)
+            else:
+                take_item(user_id, item.item_id, 1, session=session)
+                result = handler(user_id)
 
-            # Run item logic
-            result = handler(user_id)
-
-            # Commit only after success
             session.commit()
 
             return result

@@ -12,10 +12,10 @@ class UsableItemHandler:
     handlers = {}
 
     @classmethod
-    def register(cls, name):
-        """Decorator to register usable item handlers."""
+    def register(cls, name: str, *, uses_session: bool = False):
+        """Register an item handler that can opt into the consumption transaction."""
         def decorator(func):
-            cls.handlers[name.lower()] = func
+            cls.handlers[name.lower()] = func, uses_session
             return func
         return decorator
 
@@ -24,16 +24,16 @@ class UsableItemHandler:
         return cls.handlers.get(name.lower())
 
 
-@UsableItemHandler.register("Potion of EXP")
-def use_potion_of_exp(user_id: int):
-    from services.exp_services import add_exp
-    add_exp(user_id, 500)
+@UsableItemHandler.register("Potion of EXP", uses_session=True)
+def use_potion_of_exp(user_id: int, *, session):
+    from services.exp_services import give_exp
+    give_exp(session, user_id, 500)
     return "You drank a Potion of EXP and gained 500 EXP!"
 
-@UsableItemHandler.register("Jar of EXP")
-def use_jar_of_exp(user_id: int):
-    from services.exp_services import add_exp
-    add_exp(user_id, 2000)
+@UsableItemHandler.register("Jar of EXP", uses_session=True)
+def use_jar_of_exp(user_id: int, *, session):
+    from services.exp_services import give_exp
+    give_exp(session, user_id, 2000)
     return "You used a Jar of EXP and gained 2000 EXP!"
 
 @UsableItemHandler.register("Bag of Gold")

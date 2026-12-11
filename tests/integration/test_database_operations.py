@@ -1093,6 +1093,162 @@ def test_concurrent_marketplace_creates_respect_seller_listing_limit(marketplace
 
 
 @pytest.fixture
+def item_use(database, monkeypatch):
+    from database.seed import seed_core_data
+    from models.inventory_model import Inventory
+    from models.users_model import Invites, User, Wallet
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    seed_core_data(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+
+    from cogs import inventory
+    from services import economy_services, exp_services, inventory_services, refferal_services
+    from utils import itemname_to_id
+
+    for module in (economy_services, exp_services, inventory_services, refferal_services, itemname_to_id):
+        monkeypatch.setattr(module, "Session", sessions)
+    monkeypatch.setattr(itemname_to_id, "item_name_to_id", itemname_to_id.load_item_map())
+
+    user_id, inviter_id = 91001, 91002
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    with sessions.begin() as session:
+        session.add_all([
+            User(user_id=user_id, user_name="Item user", joined=now, exp=100, level=2, energy=20),
+            User(user_id=inviter_id, user_name="Inviter", joined=now),
+        ])
+        session.flush()
+        session.add_all([
+            Invites(inviter_id=inviter_id, invited_id=user_id),
+            Wallet(user_id=user_id, gold=50),
+        ])
+
+    def stock(item_id, quantity=1):
+        with sessions.begin() as session:
+            session.add(Inventory(user_id=user_id, item_id=item_id, item_quantity=quantity))
+
+    def state():
+        with sessions() as session:
+            user = session.get(User, user_id)
+            return {
+                "exp": user.exp,
+                "level": user.level,
+                "energy": user.energy,
+                "referral": session.get(Invites, (inviter_id, user_id)).rewarded,
+                "gold": session.get(Wallet, user_id).gold,
+                "inventory": dict(session.execute(
+                    select(Inventory.item_id, Inventory.item_quantity).where(Inventory.user_id == user_id)
+                ).all()),
+            }
+
+    def use(item_name):
+        async def invoke():
+            ctx = SimpleNamespace(author=SimpleNamespace(id=user_id), send=AsyncMock())
+            cog = inventory.Inventory(None)
+            await cog.use.callback(cog, ctx, item_name=item_name)
+            ctx.send.assert_awaited_once()
+            return ctx.send.await_args.args[0]
+
+        return asyncio.run(invoke())
+
+    return SimpleNamespace(
+        engine=engine, sessions=sessions, user_id=user_id, stock=stock, state=state, use=use,
+    )
+
+
+@pytest.fixture(params=[
+    pytest.param((181, "Potion of EXP", 500, 5, True, "You drank a Potion of EXP and gained 500 EXP!"),
+                 id="potion"),
+    pytest.param((182, "Jar of EXP", 2000, 8, False, "You used a Jar of EXP and gained 2000 EXP!"),
+                 id="jar"),
+])
+def exp_item_use(request, item_use):
+    item_id, item_name, amount, level, referral, response = request.param
+    return SimpleNamespace(
+        items=item_use, item_id=item_id, amount=amount,
+        use=lambda: item_use.use(item_name), response=response,
+        progression={"exp": 100 + amount, "level": level, "energy": 35, "referral": referral},
+        shortage=f"You don't have any {item_name} left....",
+    )
+
+
+def test_exp_item_use_grants_exp_and_level_rewards(exp_item_use):
+    case = exp_item_use
+    case.items.stock(case.item_id)
+    starting = case.items.state()
+
+    assert case.use() == case.response
+    expected = starting | case.progression | {"inventory": {}}
+    assert case.items.state() == expected
+
+    assert case.use() == case.shortage
+    assert case.items.state() == expected
+
+
+@pytest.mark.parametrize(
+    ("table", "check"),
+    [
+        pytest.param("users", "exp <= 100", id="exp-write-fails"),
+        pytest.param("inventory", "item_quantity >= 2", id="inventory-write-fails"),
+    ],
+)
+def test_exp_item_use_rolls_back_failed_write_and_can_retry(exp_item_use, table, check):
+    case = exp_item_use
+    case.items.stock(case.item_id, quantity=2)
+    starting = case.items.state()
+    with case.items.engine.begin() as connection:
+        connection.execute(text(f"ALTER TABLE {table} ADD CONSTRAINT reject_exp_item_use CHECK ({check})"))
+
+    with pytest.raises(IntegrityError, match="reject_exp_item_use"):
+        case.use()
+
+    assert case.items.state() == starting
+
+    with case.items.engine.begin() as connection:
+        connection.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT reject_exp_item_use"))
+
+    assert case.use() == case.response
+    assert case.items.state() == starting | case.progression | {"inventory": {case.item_id: 1}}
+
+
+def test_concurrent_exp_item_uses_can_consume_last_item_only_once(exp_item_use):
+    case = exp_item_use
+    case.items.stock(case.item_id)
+    starting = case.items.state()
+
+    first, second = run_contending_operations(
+        case.items.engine, case.items.sessions, case.use, case.use, locked_table="users",
+    )
+    assert (first, second) == (case.response, case.shortage)
+    assert case.items.state() == starting | case.progression | {"inventory": {}}
+
+
+def test_exp_item_use_below_next_level_preserves_energy(exp_item_use):
+    from models.users_model import User
+
+    case = exp_item_use
+    case.items.stock(case.item_id)
+    with case.items.sessions.begin() as session:
+        user = session.get(User, case.items.user_id)
+        user.exp = 48000
+        user.level = 22
+    starting = case.items.state()
+
+    assert case.use() == case.response
+    assert case.items.state() == starting | {"exp": 48000 + case.amount, "inventory": {}}
+
+
+def test_use_bag_of_gold_still_uses_its_existing_handler(item_use):
+    item_use.stock(183)
+    starting = item_use.state()
+
+    assert "found 100" in item_use.use("Bag of Gold")
+    assert item_use.state() == starting | {"gold": 150, "inventory": {}}
+
+
+@pytest.fixture
 def quest_claim(database, monkeypatch):
     from domain.quests.rules import get_quest_by_id
     from models.inventory_model import Inventory, Items
