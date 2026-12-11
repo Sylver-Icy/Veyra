@@ -17,6 +17,7 @@ from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
+import discord
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -1164,7 +1165,7 @@ def item_use(database, monkeypatch):
 @pytest.fixture(params=[
     pytest.param((181, "Potion of EXP", 500, 5, True, "You drank a Potion of EXP and gained 500 EXP!"),
                  id="potion"),
-    pytest.param((182, "Jar of EXP", 2000, 8, False, "You used a Jar of EXP and gained 2000 EXP!"),
+    pytest.param((182, "Jar of EXP", 2000, 8, True, "You used a Jar of EXP and gained 2000 EXP!"),
                  id="jar"),
 ])
 def exp_item_use(request, item_use):
@@ -1516,6 +1517,525 @@ def test_quest_reward_failure_rolls_back_and_same_button_can_retry(quest_claim, 
         assert quest_claim.state() == quest_claim.paid_state
 
     asyncio.run(run())
+
+
+@pytest.fixture
+def referrals(database, monkeypatch):
+    from database.seed import seed_core_data
+    from models.inventory_model import Inventory
+    from models.users_model import Invites, ReferralDelivery, ReferralRewardClaim, User, Wallet
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    seed_core_data(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+
+    from cogs import profile
+    from services import exp_services, referral_notifications, refferal_services
+
+    for module in (referral_notifications, refferal_services):
+        monkeypatch.setattr(module, "Session", sessions)
+    monkeypatch.setattr(refferal_services, "INVITE_CACHE", {})
+    monkeypatch.setattr(refferal_services, "_invite_cache_lock", asyncio.Lock())
+
+    inviter, other_inviter = 91001, 91002
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    with sessions.begin() as session:
+        session.add_all([
+            User(user_id=inviter, user_name="Inviter", joined=now, wallet=Wallet(gold=50, chip=10)),
+            User(user_id=other_inviter, user_name="Other inviter", joined=now, wallet=Wallet()),
+        ])
+
+    def seed_invitee(invited_id):
+        refferal_services.add_new_invite(inviter, invited_id)
+        with sessions.begin() as session:
+            session.add(User(
+                user_id=invited_id, user_name=f"Sprout {invited_id - 92000}", joined=now, exp=599, level=4,
+            ))
+
+    def qualify(count):
+        for invited_id in range(92001, 92001 + count):
+            seed_invitee(invited_id)
+            with sessions.begin() as session:
+                assert exp_services.give_exp(session, invited_id, 1) == 5
+
+    def invites():
+        with sessions() as session:
+            return session.execute(
+                select(Invites.inviter_id, Invites.invited_id, Invites.rewarded).order_by(Invites.invited_id)
+            ).all()
+
+    def state():
+        with sessions() as session:
+            return (
+                session.get(Wallet, inviter).chip,
+                dict(session.execute(
+                    select(Inventory.item_id, Inventory.item_quantity).where(Inventory.user_id == inviter)
+                ).all()),
+                session.scalars(
+                    select(ReferralRewardClaim.milestone)
+                    .where(ReferralRewardClaim.user_id == inviter)
+                    .order_by(ReferralRewardClaim.milestone)
+                ).all(),
+            )
+
+    def deliveries():
+        with sessions() as session:
+            return session.scalars(select(ReferralDelivery).order_by(ReferralDelivery.id)).all()
+
+    def make_deliveries_due():
+        with engine.begin() as connection:
+            connection.execute(text("""
+                UPDATE referral_deliveries SET available_at = now() - interval '1 second'
+                WHERE completed_at IS NULL
+            """))
+
+    def view_progress(bot):
+        async def run():
+            ctx = SimpleNamespace(
+                author=SimpleNamespace(id=inviter, name="Inviter"), respond=AsyncMock(),
+            )
+            cog = profile.Profile(bot)
+            assert all(option.name != "claim" for option in cog.invite.options)
+            await cog.invite.callback(cog, ctx)
+            return ctx.respond.await_args.kwargs["embed"]
+
+        return asyncio.run(run())
+
+    return SimpleNamespace(
+        engine=engine, sessions=sessions, inviter=inviter, other_inviter=other_inviter,
+        service=refferal_services, worker=referral_notifications, give_exp=exp_services.give_exp, now=now,
+        seed_invitee=seed_invitee, qualify=qualify, invites=invites, state=state,
+        deliveries=deliveries, make_deliveries_due=make_deliveries_due, view_progress=view_progress,
+        award=lambda: refferal_services.award_referral_rewards(inviter),
+        run=lambda bot: asyncio.run(referral_notifications.process_referrals(bot)),
+    )
+
+
+def referral_bot(guild=None):
+    user = SimpleNamespace(id=91001, send=AsyncMock(return_value=SimpleNamespace(id=1, edit=AsyncMock())))
+    return SimpleNamespace(get_guild=Mock(return_value=guild), fetch_user=AsyncMock(return_value=user)), user
+
+
+def test_referral_registration_keeps_the_first_registered_inviter(referrals):
+    service = referrals.service
+    invited_id = 92001
+    service.add_new_invite(99999, invited_id)
+    service.add_new_invite(referrals.inviter, referrals.inviter)
+    assert referrals.invites() == []
+
+    run_contending_operations(
+        referrals.engine, referrals.sessions,
+        lambda: service.add_new_invite(referrals.inviter, invited_id),
+        lambda: service.add_new_invite(referrals.other_inviter, invited_id),
+        locked_table="invites",
+    )
+
+    assert referrals.invites() == [(referrals.inviter, invited_id, False)]
+    assert service.list_pending_referral_inviters() == []
+    assert referrals.state() == (10, {}, [])
+
+
+def test_referral_tracking_attributes_only_unambiguous_main_guild_joins(referrals):
+    service = referrals.service
+    main_id = service.REFERRAL_GUILD_ID
+
+    def invite(code, uses, inviter):
+        return SimpleNamespace(code=code, uses=uses, inviter=SimpleNamespace(id=inviter))
+
+    guild = SimpleNamespace(
+        id=main_id,
+        invites=AsyncMock(side_effect=[
+            [invite("a", 0, referrals.inviter), invite("b", 0, referrals.other_inviter)],
+            [invite("a", 1, referrals.inviter), invite("b", 0, referrals.other_inviter)],
+            [invite("a", 2, referrals.inviter), invite("b", 1, referrals.other_inviter)],
+        ]),
+    )
+    bot = SimpleNamespace(get_guild=Mock(return_value=guild))
+
+    async def join():
+        await service.create_inv_cache(bot)
+        await service.handle_member_join(bot, SimpleNamespace(id=92001, guild=SimpleNamespace(id=500), bot=False))
+        guild.invites.assert_awaited_once()
+        await service.handle_member_join(bot, SimpleNamespace(id=92002, guild=guild, bot=False))
+        await service.handle_member_join(bot, SimpleNamespace(id=92003, guild=guild, bot=False))
+
+    asyncio.run(join())
+
+    assert guild.invites.await_count == 3
+    assert referrals.invites() == [(referrals.inviter, 92002, False)]
+    assert referrals.state() == (10, {}, [])
+
+
+def test_referral_level_eligibility_is_atomic_when_a_player_jumps_past_five(referrals):
+    from models.users_model import Invites, User
+
+    invited_id = 92001
+    referrals.service.add_new_invite(referrals.inviter, invited_id)
+    with referrals.sessions.begin() as session:
+        session.add(User(user_id=invited_id, user_name="Invitee", joined=referrals.now, exp=598, level=4))
+
+    bot, user = referral_bot()
+    with referrals.sessions.begin() as session:
+        assert referrals.give_exp(session, invited_id, 1) is None
+    referrals.run(bot)
+    user.send.assert_not_awaited()
+
+    with pytest.raises(RuntimeError, match="Abort EXP grant"):
+        with referrals.sessions.begin() as session:
+            assert referrals.give_exp(session, invited_id, 2000) == 9
+            assert session.get(Invites, (referrals.inviter, invited_id)).rewarded
+            raise RuntimeError("Abort EXP grant")
+
+    assert referrals.invites() == [(referrals.inviter, invited_id, False)]
+    referrals.run(bot)
+    user.send.assert_not_awaited()
+
+    with referrals.sessions.begin() as session:
+        assert referrals.give_exp(session, invited_id, 2000) == 9
+    assert referrals.invites() == [(referrals.inviter, invited_id, True)]
+    card = referrals.view_progress(bot)
+    assert next(field for field in card.fields if field.name == "Current Reward Tier").value == "`1`"
+    assert referrals.state() == (10, {}, [])
+
+    referrals.run(bot)
+    assert referrals.state() == (10, {178: 1}, [1])
+    user.send.assert_awaited_once()
+    message = user.send.await_args.kwargs
+    assert "Invitee" not in str(message["embed"].to_dict())
+    assert "Invitee" in message["view"].pages[1].description
+
+
+@pytest.mark.parametrize(
+    ("count", "expected"),
+    [
+        (0, (10, {}, [])),
+        (1, (10, {178: 1}, [1])),
+        (3, (310, {178: 1}, [1, 3])),
+        (7, (310, {178: 1, 179: 1}, [1, 3, 7])),
+    ],
+)
+def test_automatic_referral_payout_pays_only_unlocked_game_rewards_once(referrals, count, expected):
+    from utils.emotes import CHIP_EMOJI
+
+    referrals.qualify(count)
+    assert referrals.state() == (10, {}, [])
+    bot, user = referral_bot()
+    states_at_send = []
+
+    async def send(**kwargs):
+        states_at_send.append(referrals.state())
+
+    user.send.side_effect = send
+    referrals.run(bot)
+    referrals.run(bot)
+
+    assert referrals.state() == expected
+    assert states_at_send == ([expected] if count else [])
+    bot.get_guild.assert_not_called()
+    if count:
+        user.send.assert_awaited_once()
+        message = user.send.await_args.kwargs
+        embed = message["embed"]
+        names_page = message["view"].pages[1]
+        assert embed.color.value == discord.Color.gold().value
+        assert "Sprout 1" not in str(embed.to_dict())
+        assert "Sprout 1" in names_page.description
+        assert "92001" not in names_page.description
+        assert any(field.value == f"**{count}**" for field in embed.fields)
+        if count == 1:
+            assert embed.fields[0].value == "**1x Iron Box**"
+            assert f"**300** {CHIP_EMOJI}" in embed.fields[-1].value
+            assert "**2** more" in embed.fields[-1].value
+        if count == 7:
+            assert embed.fields[0].value.splitlines() == [
+                "**1x Iron Box**", f"**300** {CHIP_EMOJI}", "**1x Platinum Box**",
+            ]
+    else:
+        user.send.assert_not_awaited()
+
+
+def test_concurrent_referrals_qualify_and_pay_each_tier_once(referrals):
+    from threading import Barrier
+
+    referrals.qualify(5)
+    referrals.seed_invitee(92006)
+    referrals.seed_invitee(92007)
+    staged = Barrier(2, timeout=5)
+
+    def qualify(invited_id):
+        with referrals.sessions.begin() as session:
+            assert referrals.give_exp(session, invited_id, 1) == 5
+            staged.wait()
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        for _ in workers.map(qualify, (92006, 92007)):
+            pass
+
+    run_contending_operations(
+        referrals.engine, referrals.sessions, referrals.award, referrals.award, locked_table="wallet",
+    )
+    assert referrals.state() == (310, {178: 1, 179: 1}, [1, 3, 7])
+    assert len(referrals.deliveries()) == 1
+    assert referrals.deliveries()[0].milestones == [1, 3, 7]
+    assert referrals.service.list_pending_referral_inviters() == []
+
+
+@pytest.mark.parametrize(
+    ("table", "check"),
+    [
+        pytest.param("inventory", "item_id <> 179", id="item-grant-fails"),
+        pytest.param("referral_reward_claims", "milestone <> 7", id="payout-record-fails"),
+    ],
+)
+def test_referral_payout_failure_rolls_back_rewards_and_queued_delivery(referrals, table, check):
+    referrals.qualify(7)
+    with referrals.engine.begin() as connection:
+        connection.execute(text(f"ALTER TABLE {table} ADD CONSTRAINT reject_referral_payout CHECK ({check})"))
+
+    with pytest.raises(IntegrityError, match="reject_referral_payout"):
+        referrals.award()
+
+    assert referrals.state() == (10, {}, [])
+    assert referrals.deliveries() == []
+    assert referrals.service.list_pending_referral_inviters() == [referrals.inviter]
+
+    with referrals.engine.begin() as connection:
+        connection.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT reject_referral_payout"))
+    bot, user = referral_bot()
+    referrals.run(bot)
+    assert referrals.state() == (310, {178: 1, 179: 1}, [1, 3, 7])
+    user.send.assert_awaited_once()
+
+
+@pytest.mark.parametrize("failure", ["discord", "delivery-commit"])
+def test_referral_dm_retry_after_restart_uses_same_nonce_without_repaying(referrals, failure):
+    referrals.qualify(3)
+    bot, failed_user = referral_bot()
+
+    def fail_commit(session):
+        raise RuntimeError("Injected delivery commit failure")
+
+    async def send_message(**kwargs):
+        if failure == "discord":
+            raise RuntimeError("Injected Discord send failure")
+        event.listen(referrals.sessions, "before_commit", fail_commit, once=True)
+
+    failed_user.send.side_effect = send_message
+
+    referrals.run(bot)
+    failed_user.send.assert_awaited_once()
+    assert referrals.state() == (310, {178: 1}, [1, 3])
+    assert referrals.deliveries()[0].completed_at is None
+
+    new_bot, user = referral_bot()
+    referrals.run(new_bot)
+    user.send.assert_not_awaited()
+    referrals.make_deliveries_due()
+    referrals.run(new_bot)
+    referrals.run(new_bot)
+
+    user.send.assert_awaited_once()
+    assert user.send.await_args.kwargs["nonce"] == failed_user.send.await_args.kwargs["nonce"]
+    assert user.send.await_args.kwargs["enforce_nonce"] is True
+    assert referrals.deliveries()[0].completed_at is not None
+    assert referrals.state() == (310, {178: 1}, [1, 3])
+
+
+def test_referral_dm_shows_progress_when_no_new_milestone_is_earned(referrals):
+    from utils.emotes import CHIP_EMOJI
+
+    referrals.qualify(1)
+    bot, user = referral_bot()
+    referrals.run(bot)
+
+    referrals.seed_invitee(92002)
+    with referrals.sessions.begin() as session:
+        assert referrals.give_exp(session, 92002, 1) == 5
+    referrals.run(bot)
+
+    assert user.send.await_count == 2
+    message = user.send.await_args.kwargs
+    latest = message["embed"]
+    assert message["view"].pages[1].description == "• Sprout 2"
+    assert "**1** more" in latest.fields[-1].value
+    assert f"**300** {CHIP_EMOJI}" in latest.fields[-1].value
+    assert all("loot" not in field.name for field in latest.fields)
+    assert referrals.state() == (10, {178: 1}, [1])
+
+
+def test_referral_dm_delivery_is_leased_to_one_worker(referrals):
+    referrals.qualify(1)
+    first_bot, first_user = referral_bot()
+    second_bot, second_user = referral_bot()
+
+    async def run():
+        sending = asyncio.Event()
+        release = asyncio.Event()
+
+        async def hold_send(**kwargs):
+            sending.set()
+            await release.wait()
+
+        first_user.send.side_effect = hold_send
+        first = asyncio.create_task(referrals.worker.process_referrals(first_bot))
+        try:
+            await asyncio.wait_for(sending.wait(), timeout=5)
+            await referrals.worker.process_referrals(second_bot)
+        finally:
+            release.set()
+            await first
+
+    asyncio.run(run())
+    first_user.send.assert_awaited_once()
+    second_user.send.assert_not_awaited()
+    assert referrals.state() == (10, {178: 1}, [1])
+
+
+@pytest.mark.parametrize("failure", ["discord", "payout-record"])
+def test_referral_role_retry_is_independent_and_notifies_after_delivery(referrals, failure):
+    from discord.ext import pages
+
+    referrals.qualify(11)
+    role = SimpleNamespace(name="Veyra Early Supporter")
+    member = SimpleNamespace(roles=[], add_roles=AsyncMock())
+    guild = SimpleNamespace(roles=[role], fetch_member=AsyncMock(return_value=member))
+    bot, user = referral_bot(guild)
+    states_before_role = []
+
+    def fail_commit(session):
+        raise RuntimeError("Injected role payout record failure")
+
+    async def grant_role(*args, **kwargs):
+        states_before_role.append(referrals.state())
+        if failure == "discord" and len(states_before_role) == 1:
+            raise RuntimeError("Injected Discord role failure")
+        member.roles.append(role)
+        if failure == "payout-record":
+            event.listen(referrals.sessions, "before_commit", fail_commit, once=True)
+
+    member.add_roles.side_effect = grant_role
+
+    referrals.run(bot)
+    game_rewards = (310, {178: 1, 179: 1}, [1, 3, 7])
+    assert referrals.state() == game_rewards
+    user.send.assert_awaited_once()
+    first = user.send.await_args.kwargs
+    assert "Last tier unlocked" in first["embed"].fields[-1].value
+    assert isinstance(first["view"], pages.Paginator)
+    assert len(first["view"].pages) == 3
+    assert first["view"].user is user
+    assert "Sprout 1" not in str(first["embed"].to_dict())
+    assert "Sprout 1" in first["view"].pages[1].description
+    assert first["view"].pages[2].description == "• Sprout 11"
+    asyncio.run(first["view"].goto_page(2))
+    first["view"].message.edit.assert_awaited_once()
+
+    referrals.make_deliveries_due()
+    restarted_bot, restarted_user = referral_bot(guild)
+    referrals.run(restarted_bot)
+    assert referrals.state() == (310, {178: 1, 179: 1}, [1, 3, 7, 11])
+    assert member.roles == [role]
+    assert states_before_role == [game_rewards] * (2 if failure == "discord" else 1)
+    assert all(call.kwargs["atomic"] is True for call in member.add_roles.await_args_list)
+    assert all(call.args == (referrals.service.REFERRAL_GUILD_ID,) for call in bot.get_guild.call_args_list)
+    assert all(call.args == (referrals.service.REFERRAL_GUILD_ID,) for call in restarted_bot.get_guild.call_args_list)
+
+    referrals.run(restarted_bot)
+    referrals.run(restarted_bot)
+    restarted_user.send.assert_awaited_once()
+    role_dm = restarted_user.send.await_args.kwargs
+    assert "maxing out" in role_dm["embed"].title
+    assert role_dm["embed"].fields[0].value == "**Veyra Early Supporter**"
+    assert role_dm["nonce"] != first["nonce"]
+
+
+@pytest.mark.parametrize("notifications_enabled", [True, False], ids=["closed-dms", "opted-out"])
+def test_referral_role_is_paid_even_when_the_dm_cannot_be_sent(referrals, notifications_enabled):
+    from models.users_model import User
+
+    referrals.qualify(11)
+    with referrals.sessions.begin() as session:
+        session.get(User, referrals.inviter).notif = notifications_enabled
+    role = SimpleNamespace(name="Veyra Early Supporter")
+    member = SimpleNamespace(roles=[], add_roles=AsyncMock())
+    guild = SimpleNamespace(roles=[role], fetch_member=AsyncMock(return_value=member))
+    bot, user = referral_bot(guild)
+    user.send.side_effect = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "DMs closed")
+
+    referrals.run(bot)
+    referrals.run(bot)
+    referrals.make_deliveries_due()
+    referrals.run(bot)
+
+    assert referrals.state() == (310, {178: 1, 179: 1}, [1, 3, 7, 11])
+    member.add_roles.assert_awaited_once()
+    assert user.send.await_count == (2 if notifications_enabled else 0)
+    assert all(delivery.completed_at is not None for delivery in referrals.deliveries())
+
+
+def test_referral_migration_catches_up_existing_qualified_referrals(database, monkeypatch):
+    from database.seed import seed_core_data
+    from models.users_model import User, Wallet
+
+    engine, directory = database
+    config = Config(str(ROOT / "alembic.ini"))
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0006")
+
+    sessions = sessionmaker(bind=engine)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    with sessions.begin() as session:
+        session.add_all([
+            User(user_id=91001, user_name="Inviter", joined=now, wallet=Wallet(gold=50, chip=10)),
+            User(user_id=92001, user_name="Skipped level 5", joined=now, exp=2100, level=8),
+            User(user_id=92002, user_name="Below level 5", joined=now, exp=599, level=4),
+            User(user_id=92003, user_name="Registered before invite", joined=now, exp=2100, level=8),
+            User(user_id=92004, user_name="Already qualified", joined=now, exp=600, level=5),
+        ])
+        session.flush()
+        session.execute(text("""
+            INSERT INTO invites (inviter_id, invited_id, created_at, rewarded)
+            VALUES (91001, :invited_id, :created_at, :rewarded)
+        """), [
+            {"invited_id": 92001, "created_at": now - timedelta(days=1), "rewarded": False},
+            {"invited_id": 92002, "created_at": now - timedelta(days=1), "rewarded": False},
+            {"invited_id": 92003, "created_at": now + timedelta(days=1), "rewarded": False},
+            {"invited_id": 92004, "created_at": now - timedelta(days=1), "rewarded": True},
+        ])
+
+    migrate.upgrade_database(engine)
+    archive, = directory.glob("veyra-pre-migration-*.dump")
+    migrate.upgrade_database(engine)
+    assert list(directory.glob("*.dump")) == [archive]
+    assert values(engine, "SELECT rewarded FROM invites ORDER BY invited_id") == [True, False, False, True]
+    assert values(engine, "SELECT chip FROM wallet") == [10]
+    assert values(engine, "SELECT milestone FROM referral_reward_claims") == []
+    assert values(engine, "SELECT item_id FROM inventory") == []
+    with engine.connect() as connection:
+        config.attributes["connection"] = connection
+        command.check(config)
+
+    # Startup seeds the reward catalog before starting the referral job.
+    seed_core_data(engine)
+    isolate_service_imports(monkeypatch)
+    from services import referral_notifications, refferal_services
+
+    for module in (referral_notifications, refferal_services):
+        monkeypatch.setattr(module, "Session", sessions)
+    bot, user = referral_bot()
+    asyncio.run(referral_notifications.process_referrals(bot))
+    asyncio.run(referral_notifications.process_referrals(bot))
+
+    assert values(engine, "SELECT milestone FROM referral_reward_claims") == [1]
+    assert values(engine, "SELECT item_id FROM inventory") == [178]
+    assert values(engine, "SELECT chip FROM wallet") == [10]
+    user.send.assert_awaited_once()
+    names = user.send.await_args.kwargs["view"].pages[1].description
+    assert "Skipped level 5" in names and "Already qualified" in names
+    assert "Registered before invite" not in names and "Below level 5" not in names
 
 
 @pytest.fixture

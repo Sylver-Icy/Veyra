@@ -222,7 +222,7 @@ def test_on_ready_starts_scheduler_once(
 
             assert scheduler.running
             job_ids = [job.id for job in scheduler.get_jobs()]
-            assert len(job_ids) == len(set(job_ids)) == 10
+            assert len(job_ids) == len(set(job_ids)) == 11
             assert "retry_lottery_results" in job_ids
             assert setup.mock_calls == [call.start()]
             assert sync.await_count == invite_cache.await_count == 3
@@ -230,6 +230,10 @@ def test_on_ready_starts_scheduler_once(
 
             shop_job = scheduler.get_job(jobs.DAILY_SHOPS_JOB_ID)
             assert shop_job.next_run_time <= datetime.now(timezone.utc)
+            referral_job = scheduler.get_job("process_referrals")
+            assert referral_job.func is jobs.process_referrals
+            assert referral_job.next_run_time <= datetime.now(timezone.utc)
+            assert referral_job.trigger.interval == timedelta(minutes=1)
             weekly_job = scheduler.get_job("send_weekly_leaderboard")
             assert weekly_job.func is jobs.send_weekly_leaderboard
             assert weekly_job.next_run_time <= datetime.now(timezone.utc)

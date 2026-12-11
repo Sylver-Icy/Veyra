@@ -10,6 +10,7 @@ from services.shop_services import prepare_daily_shops
 from services.friendship_services import reset_all_daily_exp
 from services.jobs_services import ENERGY_TICK_MINUTES, regen_energy_for_all
 from services.loan_services import send_due_loan_reminders
+from services.referral_notifications import process_referrals
 from services.alchemy_services import decay_all_strain
 
 from utils.embeds.leaderboard.weeklyleaderboard import send_weekly_leaderboard
@@ -78,6 +79,14 @@ def schedule_jobs(bot):
     scheduler.add_job(
         send_result,
         id="retry_lottery_results",
+        trigger=IntervalTrigger(minutes=1),
+        next_run_time=datetime.now(timezone("UTC")),
+        args=[bot],
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        process_referrals,
+        id="process_referrals",
         trigger=IntervalTrigger(minutes=1),
         next_run_time=datetime.now(timezone("UTC")),
         args=[bot],

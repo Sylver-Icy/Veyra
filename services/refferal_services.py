@@ -13,17 +13,23 @@ Design Goals:
 - Only Veyra's main server is tracked
 """
 
+import asyncio
 from contextlib import nullcontext
 
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update
+from sqlalchemy.dialects.postgresql import insert
 
 from database.sessionmaker import Session
-
-from models.users_model import Invites
-
+from domain.refferals.rules import INVITE_REWARDS, get_reward_info_for_invites
+from models.inventory_model import Inventory
+from models.users_model import Invites, ReferralDelivery, ReferralRewardClaim, User, Wallet
+from services.economy_services import add_chip
+from services.inventory_services import give_item
 from services.users_services import is_user
+from utils.custom_errors import UserNotFoundError
 
-from domain.refferals.rules import get_reward_info_for_invites, INVITE_REWARDS
+
+REFERRAL_GUILD_ID = 1419040189782818950
 
 # ============================================================
 # DATABASE OPERATIONS
@@ -39,39 +45,30 @@ def add_new_invite(inviter_id: int, invited_id: int):
     This does NOT grant rewards.
     """
 
-    with Session() as session:
+    if inviter_id == invited_id:
+        return
 
-        # Inviter must be a registered Veyra user
+    with Session.begin() as session:
         if not is_user(inviter_id, session):
             return
 
-        # Prevent duplicate invited users
-        exists = session.execute(
-            select(Invites).where(Invites.invited_id == invited_id)
-        ).scalar_one_or_none()
-
-        if exists:
-            return
-
-        entry = Invites(
-            inviter_id=inviter_id,
-            invited_id=invited_id,
+        session.execute(
+            insert(Invites)
+            .values(inviter_id=inviter_id, invited_id=invited_id)
+            .on_conflict_do_nothing(index_elements=[Invites.invited_id])
         )
-
-        session.add(entry)
-        session.commit()
 
 
 def mark_inv_successful(inviter_id: int, invited_id: int, session=None):
     """
-    Marks an invite as successful.
+    Mark an invitation as qualified for automatic processing.
 
-    Called when invited user reaches level 5.
+    Called in the EXP transaction when the invited user reaches or passes level 5.
     """
 
     with (Session() if session is None else nullcontext(session)) as db_session:
         row = db_session.get(Invites, (inviter_id, invited_id))
-        if row:
+        if row and row.rewarded is not True:
             row.rewarded = True
             if session is None:
                 db_session.commit()
@@ -86,7 +83,8 @@ def get_inviter(invited_id: int, session=None):
     with (Session() if session is None else nullcontext(session)) as db_session:
         stmt = select(Invites.inviter_id).where(
             Invites.invited_id == invited_id,
-            Invites.rewarded == False
+            Invites.inviter_id != invited_id,
+            Invites.rewarded.is_not(True),
         )
 
         return db_session.execute(stmt).scalar_one_or_none()
@@ -98,8 +96,9 @@ def count_total_invites(user_id: int, session):
     """
 
     stmt = select(func.count()).where(
-            Invites.inviter_id == user_id
-        )
+        Invites.inviter_id == user_id,
+        Invites.invited_id != user_id,
+    )
 
     return session.execute(stmt).scalar_one()
 
@@ -111,11 +110,92 @@ def count_total_successful_invites(user_id: int, session):
     """
 
     stmt = select(func.count()).where(
-            Invites.inviter_id == user_id,
-            Invites.rewarded == True
-        )
+        Invites.inviter_id == user_id,
+        Invites.invited_id != user_id,
+        Invites.rewarded.is_(True),
+    )
 
     return session.execute(stmt).scalar_one()
+
+
+def list_pending_referral_inviters() -> list[int]:
+    with Session() as session:
+        return session.scalars(
+            select(Invites.inviter_id)
+            .where(
+                Invites.rewarded.is_(True),
+                Invites.payout_processed_at.is_(None),
+                Invites.inviter_id != Invites.invited_id,
+            )
+            .distinct()
+            .order_by(Invites.inviter_id)
+        ).all()
+
+
+def award_referral_rewards(user_id: int) -> None:
+    """Pay every unlocked game tier and queue Discord delivery in the same transaction."""
+    with Session.begin() as session:
+        # Serialize this inviter's payouts and follow the wallet-before-inventory lock order.
+        if session.get(Wallet, user_id, with_for_update=True) is None:
+            raise UserNotFoundError(user_id)
+
+        qualified = session.execute(
+            select(Invites.invited_id, Invites.payout_processed_at, User.user_name)
+            .outerjoin(User, User.user_id == Invites.invited_id)
+            .where(
+                Invites.inviter_id == user_id,
+                Invites.invited_id != user_id,
+                Invites.rewarded.is_(True),
+            )
+            .order_by(Invites.created_at, Invites.invited_id)
+        ).all()
+        pending = [row for row in qualified if row.payout_processed_at is None]
+        if not pending:
+            return
+
+        successful_invites = len(qualified)
+        already_paid = set(session.scalars(
+            select(ReferralRewardClaim.milestone).where(ReferralRewardClaim.user_id == user_id)
+        ))
+
+        milestones = []
+        role_milestone = None
+        for milestone, reward in sorted(INVITE_REWARDS.items()):
+            if milestone > successful_invites or milestone in already_paid:
+                continue
+            if reward["type"] == "role":
+                role_milestone = milestone
+                continue
+
+            if reward["type"] == "Chips":
+                add_chip(user_id, reward["amount"], session=session)
+            else:
+                item_id = reward["item_id"]
+                session.get(Inventory, (user_id, item_id), with_for_update=True)
+                give_item(user_id, item_id, reward["amount"], overflow=True, session=session)
+
+            session.add(ReferralRewardClaim(user_id=user_id, milestone=milestone))
+            milestones.append(milestone)
+
+        notice = {
+            "user_id": user_id,
+            "successful_invites": successful_invites,
+            "invited_names": [row.user_name or "A former player" for row in pending],
+        }
+        session.add(ReferralDelivery(**notice, milestones=milestones))
+        if role_milestone is not None:
+            session.execute(
+                insert(ReferralDelivery)
+                .values(**notice, milestones=[], role_milestone=role_milestone)
+                .on_conflict_do_nothing(index_elements=[ReferralDelivery.user_id, ReferralDelivery.role_milestone])
+            )
+
+        # A different invite can qualify during this transaction. Leave it for the next pass.
+        session.execute(
+            update(Invites)
+            .where(Invites.invited_id.in_([row.invited_id for row in pending]))
+            .values(payout_processed_at=func.now())
+        )
 
 
 # ============================================================
@@ -171,9 +251,10 @@ def get_referral_card_data(user_id: int):
 
 # Stores invite snapshots for Veyra's main guild
 INVITE_CACHE = {}
+_invite_cache_lock = asyncio.Lock()
 
 
-async def create_inv_cache(bot, main_guild_id: int = 1419040189782818950):
+async def create_inv_cache(bot, main_guild_id: int = REFERRAL_GUILD_ID):
     """
     Creates initial snapshot of invite usage.
 
@@ -184,11 +265,11 @@ async def create_inv_cache(bot, main_guild_id: int = 1419040189782818950):
     if not guild:
         return
 
-    invites = await guild.invites()
-    INVITE_CACHE[main_guild_id] = invites
+    async with _invite_cache_lock:
+        INVITE_CACHE[main_guild_id] = await guild.invites()
 
 
-async def handle_member_join(bot, member, main_guild_id: int = 1419040189782818950):
+async def handle_member_join(bot, member, main_guild_id: int = REFERRAL_GUILD_ID):
     """
     Detects which invite link was used when a member joins
     and stores inviter -> invited relationship.
@@ -196,34 +277,22 @@ async def handle_member_join(bot, member, main_guild_id: int = 14190401897828189
     Call inside on_member_join().
     """
 
+    if member.guild.id != main_guild_id or member.bot:
+        return
+
     guild = bot.get_guild(main_guild_id)
     if not guild:
         return
 
-    # Invites before join
-    before = INVITE_CACHE.get(main_guild_id, [])
+    async with _invite_cache_lock:
+        before = INVITE_CACHE.get(main_guild_id, [])
+        after = await guild.invites()
+        INVITE_CACHE[main_guild_id] = after
 
-    # Invites after join
-    after = await guild.invites()
-
-    # Update cache immediately
-    INVITE_CACHE[main_guild_id] = after
-
-    used_invite = None
-
-    # Compare invite usage counts
-    for new in after:
-        for old in before:
-            if new.code == old.code and new.uses > old.uses:
-                used_invite = new
-                break
-        if used_invite:
-            break
-
-    if not used_invite:
-        return
-
-    inviter_id = used_invite.inviter.id
-    invited_id = member.id
-
-    add_new_invite(inviter_id, invited_id)
+    before_uses = {invite.code: invite.uses for invite in before if invite.uses is not None}
+    increased = [
+        invite for invite in after
+        if invite.uses is not None and invite.uses > before_uses.get(invite.code, invite.uses)
+    ]
+    if len(increased) == 1 and increased[0].inviter is not None:
+        add_new_invite(increased[0].inviter.id, member.id)

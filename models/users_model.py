@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, BigInteger, String, Integer, SmallInteger, Date, TIMESTAMP, Boolean, PrimaryKeyConstraint, Text, func, CheckConstraint, Index, ForeignKeyConstraint
+from sqlalchemy import Column, ForeignKey, BigInteger, String, Integer, SmallInteger, Date, TIMESTAMP, Boolean, PrimaryKeyConstraint, Text, func, CheckConstraint, Index, ForeignKeyConstraint, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import declarative_base, relationship
 
@@ -309,6 +309,11 @@ class Invites(Base):
     __tablename__ = 'invites'
     __table_args__ = (
         PrimaryKeyConstraint('inviter_id', 'invited_id'),
+        Index(
+            'ix_invites_pending_referral',
+            'inviter_id',
+            postgresql_where=text('rewarded IS TRUE AND payout_processed_at IS NULL'),
+        ),
     )
 
     inviter_id = Column(
@@ -325,11 +330,42 @@ class Invites(Base):
 
     rewarded = Column(Boolean, default=False)
     created_at = Column(TIMESTAMP, server_default=func.now())
+    payout_processed_at = Column(TIMESTAMP(timezone=True), nullable=True)
 
     inviter = relationship(
         "User",
         foreign_keys=[inviter_id]
     )
+
+
+class ReferralRewardClaim(Base):
+    __tablename__ = 'referral_reward_claims'
+
+    user_id = Column(BigInteger, ForeignKey('users.user_id', ondelete='CASCADE'), primary_key=True)
+    milestone = Column(SmallInteger, primary_key=True)
+    claimed_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+
+class ReferralDelivery(Base):
+    __tablename__ = 'referral_deliveries'
+    __table_args__ = (
+        UniqueConstraint('user_id', 'role_milestone', name='uq_referral_delivery_role'),
+        Index(
+            'ix_referral_deliveries_pending',
+            'available_at',
+            postgresql_where=text('completed_at IS NULL'),
+        ),
+    )
+
+    id = Column(BigInteger, primary_key=True)
+    user_id = Column(BigInteger, ForeignKey('users.user_id', ondelete='CASCADE'), nullable=False)
+    successful_invites = Column(Integer, nullable=False)
+    invited_names = Column(JSONB, nullable=False)
+    milestones = Column(JSONB, nullable=False)
+    role_milestone = Column(SmallInteger, nullable=True)
+    available_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+    completed_at = Column(TIMESTAMP(timezone=True), nullable=True)
+
 
 class EnergyRecoveryState(Base):
     __tablename__ = 'energy_recovery_state'

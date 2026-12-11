@@ -7,15 +7,17 @@ from models.users_model import User
 from services.refferal_services import get_inviter, mark_inv_successful
 
 from domain.progression.rules import calculate_level
+from domain.refferals.rules import INVITE_QUALIFYING_LEVEL
 from utils.custom_errors import UserNotFoundError
 
 logger = logging.getLogger(__name__)
 
 def handle_level_up(session, user, new_level: int):
     "Handles all non-Discord side effects of leveling up"
+    previous_level = user.level
     user.level = new_level
     user.energy += 15
-    if new_level == 5:
+    if previous_level < INVITE_QUALIFYING_LEVEL <= new_level:
         inviter_id = get_inviter(user.user_id, session=session)
         if inviter_id is not None:
             mark_inv_successful(inviter_id, user.user_id, session=session)

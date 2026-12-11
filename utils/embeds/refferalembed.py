@@ -58,7 +58,7 @@ def build_referral_card(
         inline=False
     )
 
-    embed.set_footer(text="Rewards may take up to 24 hours after level-up to be credited. Thank you for helping support Veyra's development.")
+    embed.set_footer(text="If your friends hit Lv. 5, I’ll send your rewards automatically. Hehe 💖")
     return embed
 
 
