@@ -1347,6 +1347,63 @@ def test_chat_and_command_level_notifications_follow_commit(item_use, monkeypatc
 
 
 @pytest.fixture
+def wordle_cog(monkeypatch):
+    isolate_service_imports(monkeypatch)
+    from cogs import games
+
+    cog = games.Games(SimpleNamespace(wait_for=AsyncMock()))
+    cog.wordle_sessions = {}
+    return cog
+
+
+@pytest.mark.parametrize("dictionary", [None, b"", b"apple\n12345", b"\xff"],
+                         ids=["missing", "empty", "malformed", "invalid-encoding"])
+def test_wordle_rejects_unavailable_dictionary_before_starting(wordle_cog, tmp_path, monkeypatch, dictionary, caplog):
+    from utils import solver
+
+    path = tmp_path / "dictionary"
+    if dictionary is not None:
+        path.write_bytes(dictionary)
+    monkeypatch.setattr(solver, "WORDLE_DICTIONARY", path)
+
+    author = SimpleNamespace(id=1, name="Player")
+    ctx = SimpleNamespace(author=author, send=AsyncMock(), defer=AsyncMock(), respond=AsyncMock())
+    asyncio.run(wordle_cog.solve_wordle.callback(wordle_cog, ctx))
+    asyncio.run(wordle_cog.wordle_hint.callback(wordle_cog, ctx, guess1="adieu", pattern1="20000"))
+
+    ctx.send.assert_awaited_once()
+    ctx.respond.assert_awaited_once()
+    assert "Try me again later" in ctx.send.await_args.args[0]
+    assert ctx.respond.await_args.args == ctx.send.await_args.args
+    assert not ctx.send.return_value.create_thread.called
+    wordle_cog.bot.wait_for.assert_not_awaited()
+    assert not wordle_cog.wordle_sessions
+    assert caplog.text.count("Wordle dictionary unavailable") == 2
+
+
+def test_wordle_commands_use_bundled_dictionary_outside_checkout_directory(wordle_cog, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    author = SimpleNamespace(id=1, name="Player")
+    thread = SimpleNamespace(send=AsyncMock())
+    message = SimpleNamespace(create_thread=AsyncMock(return_value=thread))
+    ctx = SimpleNamespace(author=author, send=AsyncMock(return_value=message), defer=AsyncMock(), respond=AsyncMock())
+    wordle_cog.bot.wait_for.side_effect = [
+        SimpleNamespace(content=feedback) for feedback in ("oops", "20000", "22222")
+    ]
+
+    asyncio.run(wordle_cog.solve_wordle.callback(wordle_cog, ctx))
+    asyncio.run(wordle_cog.wordle_hint.callback(wordle_cog, ctx, guess1="aback", pattern1="22222"))
+
+    message.create_thread.assert_awaited_once()
+    messages = [call.args[0] for call in thread.send.await_args_list]
+    assert messages.count("Guess: adieu") == 2
+    assert any(message.startswith("Guess: a") and message != "Guess: adieu" for message in messages)
+    assert messages[-1] == "Congratulations 🎉"
+    ctx.respond.assert_awaited_once_with("Try: *ABACK*")
+    assert not wordle_cog.wordle_sessions
+
+
+@pytest.fixture
 def quest_claim(database, monkeypatch):
     from domain.quests.rules import get_quest_by_id
     from models.inventory_model import Inventory, Items

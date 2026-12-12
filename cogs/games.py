@@ -7,10 +7,10 @@ from discord.ext import commands
 import asyncio
 
 
-from utils.solver import init_wordle, update_wordle, build_state_from_history,suggest_next_guess
+from utils.solver import build_state_from_history, init_wordle, load_wordle_words, suggest_next_guess, update_wordle
 from utils.global_sessions_registry import sessions
 from utils.chatexp import announce_level_up
-from utils.custom_errors import VeyraError,WrongInputError
+from utils.custom_errors import NoValidWordsError, VeyraError, WrongInputError
 from utils.embeds.questembed import create_quest_embed, create_quest_complete_embed
 
 
@@ -29,6 +29,7 @@ from utils.emotes import GOLD_EMOJI
 
 
 logger = logging.getLogger(__name__)
+WORDLE_UNAVAILABLE = "Bruh, I lost my word list. Try me again later :3"
 
 QUEST_SKIP_COST = 88
 
@@ -175,62 +176,62 @@ class Games(commands.Cog):
     @commands.command()
     async def solve_wordle(self, ctx):
         """Solve wordle"""
-        # prevent duplicate sessions per user
-        if ctx.author.id in self.wordle_sessions:
+        player_id = ctx.author.id
+        if player_id in self.wordle_sessions:
             await ctx.send("⚠️ You already have an active Wordle game running! Finish that one first. :)")
             return
 
-        msg = await ctx.send("Solving a Wordle game...")
-
-        thread = await msg.create_thread(
-            name=f"{ctx.author.name}'s Wordle"
-        )
-        await thread.send(
-    "**How this works:**\n"
-    "I'll drop you guesses. You input them into Wordle and reply with results.\n\n"
-    "**Example:** If I guess `Cutie`, and you get:\n"
-    "> C → 🟩 Green\n"
-    "> U → 🟨 Yellow\n"
-    "> T → ⬜ White\n"
-    "> I → ⬜ White\n"
-    "> E → 🟩 Green\n\n"
-    "**You reply with:** `21002`\n"
-    "`0` = white, `1` = yellow, `2` = green.\n\n"
-    "Don't mess up the inputs and you win :3"
-)
-
-        with open("wordle.txt") as f:
-            words = [w.strip() for w in f]
+        words = load_wordle_words()
+        if words is None:
+            await ctx.send(WORDLE_UNAVAILABLE)
+            return
 
         state = init_wordle(words)
-        self.wordle_sessions[ctx.author.id] = state
-
-        while self.wordle_sessions.get(ctx.author.id, {}).get("attempts", 0) > 0 and self.wordle_sessions[ctx.author.id].get("guess"):
-            guess = self.wordle_sessions[ctx.author.id]["guess"]
-            await thread.send(f"Guess: {guess}")  # <- send in thread now
+        self.wordle_sessions[player_id] = state
+        try:
+            msg = await ctx.send("Solving a Wordle game...")
+            thread = await msg.create_thread(name=f"{ctx.author.name}'s Wordle")
+            await thread.send(
+                "**How this works:**\n"
+                "I'll drop you guesses. You input them into Wordle and reply with results.\n\n"
+                "**Example:** If I guess `Cutie`, and you get:\n"
+                "> C → 🟩 Green\n"
+                "> U → 🟨 Yellow\n"
+                "> T → ⬜ White\n"
+                "> I → ⬜ White\n"
+                "> E → 🟩 Green\n\n"
+                "**You reply with:** `21002`\n"
+                "`0` = white, `1` = yellow, `2` = green.\n\n"
+                "Don't mess up the inputs and you win :3"
+            )
 
             def check(msg):
-                return msg.author == ctx.author and msg.channel == thread  # <- also check inside thread
+                return msg.author == ctx.author and msg.channel == thread
 
-            try:
-                msg = await self.bot.wait_for("message", check=check, timeout=130)
-                result = msg.content.strip()
-            except asyncio.TimeoutError:
-                await thread.send("Too slow, try again later.")
-                del self.wordle_sessions[ctx.author.id]
-                return
-            except WrongInputError as e:
-                await thread.send(e)
+            while True:
+                await thread.send(f"Guess: {state['guess']}")
+                try:
+                    msg = await self.bot.wait_for("message", check=check, timeout=130)
+                    result = msg.content.strip()
+                except asyncio.TimeoutError:
+                    await thread.send("Too slow, try again later.")
+                    return
 
-            if result == "22222":
-                await thread.send("Congratulations 🎉")
-                del self.wordle_sessions[ctx.author.id]
-                return
+                if result == "22222":
+                    await thread.send("Congratulations 🎉")
+                    return
 
-            self.wordle_sessions[ctx.author.id], _ = update_wordle(self.wordle_sessions[ctx.author.id], result)
-
-        await thread.send("Game over! You're out of attempts.")
-        del self.wordle_sessions[ctx.author.id]
+                try:
+                    state, _ = update_wordle(state, result)
+                    self.wordle_sessions[player_id] = state
+                except WrongInputError as error:
+                    await thread.send(str(error))
+                except NoValidWordsError as error:
+                    message = "Game over! You're out of attempts." if state["attempts"] == 1 else str(error)
+                    await thread.send(message)
+                    return
+        finally:
+            self.wordle_sessions.pop(player_id, None)
 
 
     @commands.slash_command(name="wordle_hint", description="Get a Wordle hint based on your past guesses and feedbacks")
@@ -243,8 +244,10 @@ class Games(commands.Cog):
     ):
         await ctx.defer()
 
-        with open("wordle.txt") as f:
-            words = [w.strip() for w in f]
+        words = load_wordle_words()
+        if words is None:
+            await ctx.respond(WORDLE_UNAVAILABLE)
+            return
 
         history = []
         for i in range(1, 6):

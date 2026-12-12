@@ -1,5 +1,26 @@
 """This module is for wordle solving"""
-from utils.custom_errors import WrongInputError,NoValidWordsError
+import logging
+from pathlib import Path
+
+from utils.custom_errors import NoValidWordsError, WrongInputError
+
+logger = logging.getLogger(__name__)
+WORDLE_DICTIONARY = Path(__file__).resolve().parents[1] / "wordle.txt"
+
+
+def load_wordle_words() -> list[str] | None:
+    """Load the bundled five-letter dictionary, or report that Wordle is unavailable."""
+    try:
+        lines = WORDLE_DICTIONARY.read_text(encoding="utf-8").splitlines()
+        words = [line.strip().lower() for line in lines if line.strip()]
+        if not words or any(len(word) != 5 or not word.isascii() or not word.isalpha() for word in words):
+            raise ValueError("Expected a nonempty list of five-letter words")
+    except (OSError, ValueError) as error:
+        logger.warning("Wordle dictionary unavailable at %s: %s", WORDLE_DICTIONARY, error)
+        return None
+
+    return words
+
 
 def init_wordle(valid_words, initial_guess="adieu", max_attempts=6):
     """
