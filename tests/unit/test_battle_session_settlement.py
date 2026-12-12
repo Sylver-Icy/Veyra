@@ -52,10 +52,13 @@ def test_battle_session_get_result_state_handles_wins_and_double_ko():
 
 def test_pvp_settlement_pays_winner_and_updates_progress(monkeypatch):
     calls = []
-    monkeypatch.setattr("services.battle.settlement_services._add_gold", lambda *args: calls.append(("gold", args)))
-    monkeypatch.setattr("services.battle.settlement_services._inc_battles_won", lambda *args: calls.append(("wins", args)))
-    monkeypatch.setattr("services.battle.settlement_services._update_quest_progress", lambda *args: calls.append(("quest", args)))
-    monkeypatch.setattr("services.battle.settlement_services._decrease_quest_progress", lambda *args: calls.append(("decrease", args)))
+    session = object()
+    for helper, kind in (("_add_gold", "gold"), ("_inc_battles_won", "wins"),
+                         ("_update_quest_progress", "quest"), ("_decrease_quest_progress", "decrease")):
+        def record(*args, session, kind=kind):
+            calls.append((kind, args, session))
+
+        monkeypatch.setattr(f"services.battle.settlement_services.{helper}", record)
 
     p1 = make_battle("Challenger")
     p2 = make_battle("Target")
@@ -69,14 +72,15 @@ def test_pvp_settlement_pays_winner_and_updates_progress(monkeypatch):
         bet=100,
         p1=p1,
         p2=p2,
+        session=session,
     )
 
     assert result.winner_name == "Target"
-    assert ("gold", (2, 180)) in calls
-    assert ("wins", (2,)) in calls
-    assert ("quest", (2, "BATTLE_WIN", 1)) in calls
-    assert ("quest", (2, "BATTLE_WIN_STREAK", 1)) in calls
-    assert ("decrease", (1, "BATTLE_WIN_STREAK")) in calls
+    assert calls == [
+        ("gold", (2, 180), session), ("wins", (2,), session),
+        ("quest", (2, "BATTLE_WIN", 1), session), ("quest", (2, "BATTLE_WIN_STREAK", 1), session),
+        ("decrease", (1, "BATTLE_WIN_STREAK"), session),
+    ]
 
 
 def test_pvp_settlement_handles_double_ko_without_side_effects(monkeypatch):
@@ -98,6 +102,7 @@ def test_pvp_settlement_handles_double_ko_without_side_effects(monkeypatch):
         bet=100,
         p1=p1,
         p2=p2,
+        session=object(),
     )
 
     assert result.both_dead is True

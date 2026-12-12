@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from queue import Queue
 from tempfile import TemporaryDirectory
-from threading import Event
+from threading import Event, get_ident
 from time import monotonic, sleep
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -395,9 +395,9 @@ def test_pvp_wallets_wins_and_quests(database, monkeypatch, bet, winner_index, s
 
     from cogs.battle import Battle
     from services import economy_services, quest_services, users_services
-    from services.battle import battle_queue, battle_simulation, loadout_services
+    from services.battle import battle_queue, battle_simulation, loadout_services, wager_services
 
-    for module in (economy_services, quest_services, users_services, battle_queue, loadout_services):
+    for module in (economy_services, quest_services, users_services, battle_queue, loadout_services, wager_services):
         monkeypatch.setattr(module, "Session", sessions)
 
     challenger, target = (
@@ -426,20 +426,28 @@ def test_pvp_wallets_wins_and_quests(database, monkeypatch, bet, winner_index, s
         with sessions() as session:
             return [session.get(Wallet, player.id).gold for player in players]
 
-    async def finish_battle(*, session, finalizer, **kwargs):
+    async def finish_battle(*, session, finalizer, after_round, **kwargs):
         assert balances() == [starting_gold - bet, starting_gold - bet]
         losing_fighter = session.p2 if winner_index == 0 else session.p1
         losing_fighter.hp = 0
-        await finalizer(session.get_result_state())
+        result = session.get_result_state()
+        if after_round is not None:
+            assert await after_round(result)
+        await finalizer(result)
 
     runner = AsyncMock(side_effect=finish_battle)
     monkeypatch.setattr(battle_simulation, "_run_battle_session", runner)
 
     async def respond(*args, view=None, **kwargs):
         if view is not None:
+            assert balances() == [starting_gold, starting_gold]
             accept = next(child for child in view.children if child.label == "Accept")
-            interaction = SimpleNamespace(user=target, response=SimpleNamespace(edit_message=AsyncMock()))
+            interaction = SimpleNamespace(user=target, response=SimpleNamespace(
+                edit_message=AsyncMock(), send_message=AsyncMock(),
+            ))
             await accept.callback(interaction)
+            await accept.callback(interaction)
+            interaction.response.edit_message.assert_awaited_once()
             assert view.accepted is True
 
     bot = SimpleNamespace(
@@ -451,6 +459,7 @@ def test_pvp_wallets_wins_and_quests(database, monkeypatch, bet, winner_index, s
         author=challenger, bot=bot, channel=SimpleNamespace(id=1, send=AsyncMock()),
         respond=AsyncMock(side_effect=respond), send=AsyncMock(),
         response=SimpleNamespace(is_done=lambda: False),
+        interaction=SimpleNamespace(id=113),
     )
 
     async def play():
@@ -485,6 +494,219 @@ def test_pvp_wallets_wins_and_quests(database, monkeypatch, bet, winner_index, s
         loser_progress = session.scalar(select(UserQuest.progress).where(UserQuest.user_id == loser.id))
         assert winner_progress == 1
         assert loser_progress == 0
+
+
+@pytest.fixture
+def pvp_wagers(database, monkeypatch):
+    from models.users_model import PvpWager, User, UserQuest, UserStats, Wallet
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+    from services import economy_services, quest_services, users_services
+    from services.battle import battle_simulation, loadout_services, wager_services
+
+    for module in (economy_services, quest_services, users_services, loadout_services, wager_services):
+        monkeypatch.setattr(module, "Session", sessions)
+    monkeypatch.setattr(battle_simulation, "ACTIVE_BATTLES", {})
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    players = (91001, 91002, 91003)
+    with sessions.begin() as session:
+        for player_id in players:
+            session.add(User(user_id=player_id, user_name=f"Player {player_id}", joined=now, wallet=Wallet(gold=500)))
+            session.add(UserStats(user_id=player_id))
+            session.add(UserQuest(
+                user_id=player_id, quest_id="big_spender", progress=0, target=1000,
+                expires_at=now + timedelta(days=1),
+            ))
+
+    def wager_rows():
+        with sessions() as session:
+            return session.execute(select(PvpWager.id, PvpWager.status, PvpWager.winner_id)
+                                   .order_by(PvpWager.id)).all()
+
+    return SimpleNamespace(
+        engine=engine, sessions=sessions, players=players, service=wager_services,
+        simulation=battle_simulation, wager_rows=wager_rows,
+        balances=lambda: values(engine, "SELECT gold FROM wallet ORDER BY user_id"),
+        wins=lambda: values(engine, "SELECT battles_won FROM user_stats ORDER BY user_id"),
+        quest_progress=lambda: values(engine, "SELECT progress FROM quests ORDER BY user_id"),
+        reserve=lambda: wager_services.reserve_pvp_wager(115, players[0], players[1], 100),
+        settle=lambda: wager_services.settle_pvp_wager(
+            115, "Challenger", "Target", SimpleNamespace(hp=5), SimpleNamespace(hp=0),
+        ),
+        refund=lambda: wager_services.refund_pvp_wager(115),
+    )
+
+
+@pytest.mark.parametrize(
+    "scenario", ["busy", "challenge-failed", "second-stake-missing", "start-failed", "cancelled", "result-failed"],
+)
+def test_direct_pvp_preserves_wagers_when_battle_or_discord_fails(pvp_wagers, monkeypatch, scenario):
+    from cogs import battle
+    from models.users_model import Wallet
+
+    pvp = pvp_wagers
+    challenger, target = (SimpleNamespace(id=player_id, name=name, mention=f"<@{player_id}>")
+                          for player_id, name in zip(pvp.players, ("Challenger", "Target")))
+    discord_failure = discord.HTTPException(SimpleNamespace(status=503, reason="Unavailable"), "Injected failure")
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=99999),
+        fetch_user=AsyncMock(side_effect={player.id: player for player in (challenger, target)}.__getitem__),
+    )
+    monkeypatch.setattr(battle, "tutorial_completed", Mock(return_value=True))
+
+    async def respond(*args, view=None, **kwargs):
+        if view is None:
+            return
+        assert pvp.balances() == [500, 500, 500]
+        if scenario == "challenge-failed":
+            raise discord_failure
+        action = next(child for child in view.children if child.label == "Accept")
+        await action.callback(SimpleNamespace(user=target, response=SimpleNamespace(edit_message=AsyncMock())))
+        if scenario == "second-stake-missing":
+            with pvp.sessions.begin() as session:
+                session.get(Wallet, target.id).gold = 50
+
+    async def send_round(*args, view=None, **kwargs):
+        if view is None:
+            assert pvp.wager_rows() == [(115, "settled", challenger.id)]
+            raise discord_failure
+        view.moves.update({challenger.id: "attack", target.id: "attack"})
+        view.stop()
+        return SimpleNamespace(edit=AsyncMock())
+
+    ctx = SimpleNamespace(
+        bot=bot, author=challenger, interaction=SimpleNamespace(id=115),
+        respond=AsyncMock(side_effect=respond), send=AsyncMock(),
+        channel=SimpleNamespace(send=AsyncMock(side_effect=send_round)),
+    )
+    if scenario == "busy":
+        pvp.simulation.ACTIVE_BATTLES[target.id] = "campaign"
+    elif scenario == "cancelled":
+        ctx.send.side_effect = asyncio.CancelledError
+    elif scenario == "start-failed":
+        ctx.send.side_effect = discord_failure
+    elif scenario == "result-failed":
+        process_round = pvp.simulation.BattleSession.process_round
+
+        def knock_out_target(session, **kwargs):
+            outcome = process_round(session, **kwargs)
+            session.p1.hp, session.p2.hp = 10, 0
+            return outcome
+
+        monkeypatch.setattr(pvp.simulation.BattleSession, "process_round", knock_out_target)
+
+    cog = battle.Battle(bot)
+    if scenario == "cancelled":
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(cog.battle.callback(cog, ctx, target, 100))
+    elif scenario.endswith("failed"):
+        with pytest.raises(discord.HTTPException):
+            asyncio.run(cog.battle.callback(cog, ctx, target, 100))
+    else:
+        asyncio.run(cog.battle.callback(cog, ctx, target, 100))
+
+    if scenario == "result-failed":
+        assert pvp.balances() == [580, 400, 500]
+        assert pvp.wins() == [1, 0, 0]
+        assert pvp.quest_progress() == [100, 100, 0]
+    else:
+        assert pvp.balances() == [500, 50 if scenario == "second-stake-missing" else 500, 500]
+        assert pvp.wager_rows() == ([(115, "refunded", None)] if scenario in ("start-failed", "cancelled") else [])
+        assert pvp.wins() == pvp.quest_progress() == [0, 0, 0]
+    assert pvp.simulation.ACTIVE_BATTLES == ({target.id: "campaign"} if scenario == "busy" else {})
+
+
+def test_overlapping_pvp_accepts_reserve_the_shared_player_once(pvp_wagers):
+    pvp = pvp_wagers
+    _, shared, third = pvp.players
+    assert run_contending_operations(
+        pvp.engine, pvp.sessions, pvp.reserve,
+        lambda: pvp.service.reserve_pvp_wager(116, shared, third, 100), locked_table="wallet",
+    ) == (True, False)
+    assert pvp.balances() == [400, 400, 500]
+    assert pvp.wager_rows() == [(115, "active", None)]
+    assert pvp.refund()
+    assert not pvp.reserve()  # Replaying the same accepted interaction cannot charge again.
+    assert pvp.balances() == [500, 500, 500]
+
+
+@pytest.mark.parametrize("refund_first", [False, True], ids=["settled-first", "cancelled-first"])
+def test_pvp_payout_and_refund_can_only_take_one_terminal_path(pvp_wagers, refund_first):
+    pvp = pvp_wagers
+    assert pvp.reserve()
+    operations = (pvp.refund, pvp.settle) if refund_first else (pvp.settle, pvp.refund)
+    first, second = run_contending_operations(pvp.engine, pvp.sessions, *operations, locked_table="pvp_wagers")
+    if refund_first:
+        assert first is True and second is None
+        assert pvp.wager_rows() == [(115, "refunded", None)]
+        assert pvp.balances() == [500, 500, 500]
+        assert pvp.wins() == pvp.quest_progress() == [0, 0, 0]
+    else:
+        assert first.winner_name == "Challenger" and second is False
+        assert pvp.wager_rows() == [(115, "settled", pvp.players[0])]
+        assert pvp.balances() == [580, 400, 500]
+        assert pvp.wins() == [1, 0, 0]
+        assert pvp.quest_progress() == [100, 100, 0]
+    assert pvp.settle() is None
+    assert not pvp.refund()
+
+
+def test_pvp_payout_failure_rolls_back_and_expired_wager_recovers_after_restart(pvp_wagers, monkeypatch):
+    pvp = pvp_wagers
+    assert pvp.reserve()
+    with pvp.engine.begin() as connection:
+        connection.execute(text("ALTER TABLE user_stats ADD CONSTRAINT no_test_wins CHECK (battles_won = 0)"))
+    with pytest.raises(IntegrityError, match="no_test_wins"):
+        pvp.settle()
+    assert pvp.wager_rows() == [(115, "active", None)]
+    assert pvp.balances() == [400, 400, 500]
+    assert pvp.wins() == pvp.quest_progress() == [0, 0, 0]
+
+    monkeypatch.setattr(pvp.service, "Session", sessionmaker(bind=pvp.engine))
+    assert pvp.service.renew_pvp_wager(115)
+    pvp.service.recover_expired_pvp_wagers()
+    assert pvp.wager_rows() == [(115, "active", None)]
+    with pvp.engine.begin() as connection:
+        connection.execute(text("UPDATE pvp_wagers SET expires_at = now() - interval '1 second'"))
+    assert not pvp.service.renew_pvp_wager(115)
+    assert pvp.settle() is None
+    pvp.service.recover_expired_pvp_wagers()
+    pvp.service.recover_expired_pvp_wagers()
+    assert pvp.wager_rows() == [(115, "refunded", None)]
+    assert pvp.balances() == [500, 500, 500]
+
+
+def test_pvp_double_ko_settles_without_a_payout_or_refund(pvp_wagers):
+    pvp = pvp_wagers
+    assert pvp.reserve()
+    result = pvp.service.settle_pvp_wager(
+        115, "Challenger", "Target", SimpleNamespace(hp=0), SimpleNamespace(hp=0),
+    )
+    assert result.both_dead
+    assert pvp.wager_rows() == [(115, "settled", None)]
+    assert pvp.balances() == [400, 400, 500]
+    assert pvp.wins() == [0, 0, 0]
+    assert pvp.quest_progress() == [100, 100, 0]
+    assert not pvp.refund()
+
+
+def test_pvp_wager_migration_downgrade_refunds_only_pending_wagers(pvp_wagers):
+    pvp = pvp_wagers
+    assert pvp.reserve()
+    assert pvp.settle().winner_name == "Challenger"
+    assert pvp.service.reserve_pvp_wager(116, pvp.players[0], pvp.players[2], 50)
+    assert pvp.balances() == [530, 400, 450]
+
+    config = Config(str(ROOT / "alembic.ini"))
+    with pvp.engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0009")
+
+    assert pvp.balances() == [580, 400, 500]
+    assert pvp.wins() == [1, 0, 0]
 
 
 @pytest.fixture
@@ -686,6 +908,43 @@ def test_daily_shop_preparation_rolls_back_and_can_retry(daily_shop_preparation)
     assert sum(row.shop_type == "buyback" for row in stock) == 5
 
 
+@pytest.mark.parametrize("shop_type", ["sell", "buyback"])
+def test_bag_of_gold_cannot_enter_or_be_traded_in_daily_shop(database, monkeypatch, shop_type):
+    from database.seed_data import ITEMS
+    from domain.onboarding.rules import STARTER_GOLD_BAG_ID
+    from models.inventory_model import Items
+    from models.marketplace_model import ShopDaily
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+    from services import shop_services
+
+    shop_date = date(2040, 1, 2)
+    monkeypatch.setattr(shop_services, "Session", sessions)
+    monkeypatch.setattr(shop_services, "today", lambda: shop_date)
+    bag_id = STARTER_GOLD_BAG_ID
+    bag = next(row for row in ITEMS if row["item_id"] == bag_id)
+    with sessions.begin() as session:
+        session.add(Items(**bag))
+
+    shop_services.prepare_daily_shops()
+    assert values(engine, "SELECT item_id FROM shop_daily") == []
+
+    # A previously generated listing should also be hidden and unusable.
+    with sessions.begin() as session:
+        session.add(ShopDaily(shop_type=shop_type, item_id=bag_id, price=5, date=shop_date))
+
+    assert shop_services.db_get_shop_items(shop_type) == []
+    if shop_type == "sell":
+        reply = shop_services.buy_item(91001, bag_id, 1)
+        assert reply.startswith("That item is not currently in shop.")
+    else:
+        reply = shop_services.sell_item(91001, bag_id, 1)
+        assert reply.startswith("I don't need that right now.")
+
+
 @pytest.fixture(params=["buy", "sell"])
 def daily_shop_trade(request, database, monkeypatch):
     from domain.quests.rules import get_quest_by_id
@@ -844,6 +1103,105 @@ def run_contending_operations(engine, sessions, first_operation, second_operatio
         event.remove(engine, "before_cursor_execute", observe_lock)
 
 
+@pytest.fixture
+def friendship_rollover(database, monkeypatch):
+    from models.users_model import Friendship, User
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+    from services import friendship_services
+
+    monkeypatch.setattr(friendship_services, "Session", sessions)
+    day = date(2026, 12, 12)
+    clock = SimpleNamespace(day=day)
+    monkeypatch.setattr(friendship_services, "_current_friendship_day", lambda _session: clock.day)
+    user_id = 91001
+    with sessions.begin() as session:
+        session.add(User(user_id=user_id, user_name="Friendship Player", joined=datetime(2025, 1, 1)))
+
+    def seed_prior_day():
+        with sessions.begin() as session:
+            session.add(Friendship(
+                user_id=user_id, friendship_exp=700, daily_exp=50, daily_exp_date=day - timedelta(days=1),
+            ))
+
+    def state():
+        with sessions() as session:
+            friendship = session.get(Friendship, user_id)
+            return (friendship.friendship_exp, friendship.daily_exp, friendship.daily_exp_date)
+
+    return SimpleNamespace(
+        engine=engine, sessions=sessions, service=friendship_services, seed_prior_day=seed_prior_day,
+        state=state, clock=clock, award=lambda amount: friendship_services.add_friendship(user_id, amount),
+    )
+
+
+@pytest.mark.parametrize("existing_friend", [False, True], ids=["first-gifts", "next-utc-day"])
+def test_concurrent_friendship_awards_respect_daily_cap(friendship_rollover, existing_friend, monkeypatch):
+    friendship = friendship_rollover
+    lifetime = 0
+    if existing_friend:
+        friendship.seed_prior_day()
+        lifetime = 700
+        assert friendship.service.check_friendship(91001)[0] == "Friend"
+
+    assert run_contending_operations(
+        friendship.engine, friendship.sessions, lambda: friendship.award(40), lambda: friendship.award(40),
+        locked_table="friendship",
+    ) == (40, 10)
+    assert friendship.state() == (lifetime + 50, 50, friendship.clock.day)
+    assert friendship.award(1) == 0
+
+    # Resume after midnight with a new session factory and no reset job.
+    monkeypatch.setattr(friendship.service, "Session", sessionmaker(bind=friendship.engine))
+    friendship.clock.day += timedelta(days=1)
+    assert friendship.award(4) == 4
+    assert friendship.state() == (lifetime + 54, 4, friendship.clock.day)
+    assert friendship.service.check_friendship(91001)[0] == ("Friend" if existing_friend else "Stranger")
+
+
+def test_friendship_rollover_and_award_roll_back_together(friendship_rollover):
+    friendship = friendship_rollover
+    friendship.seed_prior_day()
+    prior = friendship.state()
+    with friendship.engine.begin() as connection:
+        connection.execute(text("""
+            ALTER TABLE friendship ADD CONSTRAINT test_friendship_failure CHECK (friendship_exp <= 700)
+        """))
+
+    with pytest.raises(IntegrityError, match="test_friendship_failure"):
+        friendship.award(3)
+    assert friendship.state() == prior
+
+    with friendship.engine.begin() as connection:
+        connection.execute(text("ALTER TABLE friendship DROP CONSTRAINT test_friendship_failure"))
+    assert friendship.award(3) == 3
+    assert friendship.state() == (703, 3, friendship.clock.day)
+
+
+def test_friendship_migration_keeps_existing_experience(database):
+    from models.users_model import User
+
+    engine, _ = database
+    config = Config(str(ROOT / "alembic.ini"))
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0008")
+        connection.execute(User.__table__.insert().values(
+            user_id=91001, user_name="Established Player", joined=datetime(2025, 1, 1),
+        ))
+        connection.execute(text("INSERT INTO friendship (user_id, friendship_exp, daily_exp) VALUES (91001, 700, 35)"))
+
+    migrate.upgrade_database(engine)
+    with engine.connect() as connection:
+        row = connection.execute(text("""
+            SELECT friendship_exp, daily_exp, daily_exp_date = (now() AT TIME ZONE 'UTC')::date FROM friendship
+        """)).one()
+    assert row == (700, 35, True)
+
+
 def test_signup_retries_grant_the_complete_starter_kit_once(database, monkeypatch):
     from database.seed import seed_core_data
     from domain.onboarding.rules import STARTER_GOLD_BAG_ID
@@ -924,7 +1282,7 @@ def test_hello_veyra_waits_for_friendship_consent_and_releases_pending_signup(mo
 
 
 @pytest.mark.parametrize("completed", [False, True], ids=["gets-reminder", "already-complete"])
-def test_battle_tutorial_reminder_keeps_challenge_public_and_refunds_timeout(monkeypatch, completed):
+def test_battle_tutorial_reminder_keeps_challenge_public_and_timeout_unfunded(monkeypatch, completed):
     isolate_service_imports(monkeypatch)
     from cogs import battle
     from utils.embeds.battleembed import BattleRequestView
@@ -942,10 +1300,10 @@ def test_battle_tutorial_reminder_keeps_challenge_public_and_refunds_timeout(mon
     responses = [challenge] if completed else [Mock(), challenge]
     ctx = SimpleNamespace(author=starter, bot=bot, send=AsyncMock(), respond=AsyncMock(side_effect=responses))
     lesson = Mock(return_value=completed)
-    debit, refund = Mock(), Mock()
+    start = AsyncMock()
     for name, replacement in {
         "is_user": Mock(return_value=True), "check_wallet": Mock(return_value=50),
-        "tutorial_completed": lesson, "remove_gold": debit, "add_gold": refund,
+        "tutorial_completed": lesson, "start_battle_simulation": start,
     }.items():
         monkeypatch.setattr(battle, name, replacement)
     monkeypatch.setattr(BattleRequestView, "wait", AsyncMock(return_value=True))
@@ -962,8 +1320,8 @@ def test_battle_tutorial_reminder_keeps_challenge_public_and_refunds_timeout(mon
     assert not ctx.respond.await_args.kwargs.get("ephemeral")
     assert ctx.respond.await_args.kwargs["content"] == f"<@{target.id}>"
     edit.assert_awaited_once_with(content="⏰ Challenge timed out.", view=None)
-    debit.assert_called_once_with(starter.id, 10)
-    refund.assert_called_once_with(starter.id, 10)
+    start.assert_not_awaited()
+    ctx.send.assert_awaited_once_with("No response. Challenge expired.")
 
 
 def test_concurrent_daily_shop_trades_cannot_overspend_or_oversell(daily_shop_trade):
@@ -3016,6 +3374,27 @@ def test_energy_recovery_deduplicates_concurrent_ticks_and_replays(energy_recove
     energy_recovery.run()
     assert energy_recovery.balances() == [27]
     energy_recovery.bot.fetch_user.assert_not_awaited()
+
+
+def test_energy_recovery_uses_one_bulk_update_off_the_event_loop(energy_recovery):
+    players = energy_recovery.seed_players(*([49] * 30))
+    calls = []
+    event_loop_thread = get_ident()
+
+    def record_sql(connection, cursor, statement, parameters, context, executemany):
+        calls.append((statement, get_ident()))
+
+    event.listen(energy_recovery.engine, "before_cursor_execute", record_sql)
+    try:
+        energy_recovery.run()
+    finally:
+        event.remove(energy_recovery.engine, "before_cursor_execute", record_sql)
+
+    statements = [statement for statement, thread in calls if thread != event_loop_thread]
+    assert len(calls) == len(statements) == 2  # Checkpoint and one UPDATE, with the clock stubbed.
+    assert sum(statement.startswith("UPDATE users ") for statement in statements) == 1
+    assert energy_recovery.balances() == [50] * len(players)
+    assert {call.args[0] for call in energy_recovery.bot.fetch_user.await_args_list} == set(players)
 
 
 @pytest.mark.parametrize("spend_first", [True, False], ids=["spend-first", "recovery-first"])

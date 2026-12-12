@@ -20,7 +20,7 @@ from services.battle.battle_simulation import (
     start_battle_simulation,
     start_campaign_battle,
 )
-from services.economy_services import check_wallet, remove_gold, add_gold
+from services.economy_services import check_wallet
 from services.users_services import is_user
 from services.tutorial_services import TutorialType, tutorial_completed
 from services.battle.loadout_services import update_loadout
@@ -54,10 +54,8 @@ class Battle(commands.Cog):
         Flow:
         1) Validate target and bet amount.
         2) Ensure the challenger has enough gold.
-        3) Deduct gold into the battle pot.
-        4) Send a challenge prompt to the opponent.
-        5) On accept → run battle simulation.
-           On reject/timeout → refund the pot.
+        3) Send a challenge prompt to the opponent.
+        4) On accept, reserve both players and both stakes before starting the fight.
         """
 
         if not tutorial_completed(ctx.author.id, TutorialType.BATTLE):
@@ -95,27 +93,17 @@ class Battle(commands.Cog):
             )
             return
 
-        # Take gold as pot money (refunded if rejected/timeout).
-        remove_gold(ctx.author.id, bet)
-
         # Send interactive challenge prompt.
         result = await send_battle_challenge(ctx, ctx.author.id, target.id, bet)
 
         if result is True:
-            await ctx.send(f"🔥 {ctx.author.mention} vs {target.mention} — the battle begins!")
-            await start_battle_simulation(ctx, ctx.author, target, bet)
+            await start_battle_simulation(ctx, ctx.author, target, bet, wager_id=ctx.interaction.id)
 
         elif result is False:
-            # Rejected: refund pot.
-            add_gold(ctx.author.id, bet)
-            await ctx.send(
-                f"{ctx.author.mention}, your challenge was rejected. You pot money was refunded."
-            )
+            await ctx.send(f"{ctx.author.mention}, your challenge was rejected.")
 
         else:
-            # Timed out / no response: refund pot.
-            await ctx.send("No response. Challenge expired. Refunding pot gimme a moment.")
-            add_gold(ctx.author.id, bet)
+            await ctx.send("No response. Challenge expired.")
 
 
 

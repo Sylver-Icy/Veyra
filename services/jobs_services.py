@@ -1,14 +1,15 @@
+import asyncio
 import random
 import discord
 import time
 from datetime import timezone
 
-from sqlalchemy import select, func, update
+from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from database.sessionmaker import Session
 
-from models.users_model import EnergyRecoveryState, User
+from models.users_model import EnergyRecoveryState, User, UserEffects
 from models.inventory_model import Items
 
 from services.economy_services import add_gold, check_wallet, remove_gold
@@ -394,8 +395,7 @@ def _current_energy_tick(session):
     return now.replace(minute=now.minute - now.minute % ENERGY_TICK_MINUTES, second=0, microsecond=0)
 
 
-async def regen_energy_for_all(bot):
-    full_energy_users = []
+def _apply_energy_recovery_tick() -> list[int]:
     with Session.begin() as session:
         tick = _current_energy_tick(session)
         # Advance the shared checkpoint in the same transaction as the energy credits.
@@ -410,32 +410,47 @@ async def regen_energy_for_all(bot):
             .returning(EnergyRecoveryState.last_tick)
         )
         if applied_tick is None:
-            return
+            return []
 
         max_energy = 35 + 15 * User.level
-        user_ids = session.scalars(select(User.user_id).where(User.energy < max_energy)).all()
-        for user_id in user_ids:
-            effect = get_active_user_effect(session, user_id)
-            regen_amount = ENERGY_RECOVERY_AMOUNTS.get(effect, 1)
-            restored = session.execute(
-                update(User)
-                .where(User.user_id == user_id, User.energy < max_energy)
-                .values(energy=func.least(User.energy + regen_amount, max_energy))
-                .returning(User.energy, max_energy.label("max_energy"))
-            ).one_or_none()
-            if restored is not None and restored.energy == restored.max_energy:
-                full_energy_users.append(user_id)
+        active_boosts = and_(
+            UserEffects.user_id == User.user_id,
+            UserEffects.effect_name.in_(tuple(ENERGY_RECOVERY_AMOUNTS)),
+            or_(UserEffects.expire_at.is_(None),
+                UserEffects.expire_at > func.timezone("UTC", func.statement_timestamp())),
+        )
+        # Legacy effect rows can overlap. Use the strongest active recovery rate once.
+        boost = case(ENERGY_RECOVERY_AMOUNTS, value=UserEffects.effect_name)
+        rates = (
+            select(User.user_id, func.coalesce(func.max(boost), 1).label("rate"))
+            .outerjoin(UserEffects, active_boosts)
+            .where(User.energy < max_energy)
+            .group_by(User.user_id)
+            .subquery()
+        )
+        restored = session.execute(
+            update(User)
+            .where(User.user_id == rates.c.user_id, User.energy < max_energy)
+            .values(energy=func.least(User.energy + rates.c.rate, max_energy))
+            .returning(User.user_id, User.energy, max_energy.label("max_energy"), User.notif)
+            .execution_options(synchronize_session=False)
+        )
+        return [row.user_id for row in restored if row.notif and row.energy == row.max_energy]
 
+
+async def regen_energy_for_all(bot):
+    full_energy_users = await asyncio.to_thread(_apply_energy_recovery_tick)
     for user_id in full_energy_users:
-        await send_notification(bot, user_id, "ENERGY_FULL")
+        await send_notification(bot, user_id, "ENERGY_FULL", preference_checked=True)
 
 
 async def notify_users_with_capped_or_overflow_energy(bot):
     """Send full-energy notifications to users already at or over their cap."""
-    with Session() as session:
-        user_ids = session.scalars(
-            select(User.user_id).where(User.energy >= 35 + 15 * User.level)
-        ).all()
+    def recipients():
+        with Session() as session:
+            return session.scalars(
+                select(User.user_id).where(User.energy >= 35 + 15 * User.level, User.notif.is_(True))
+            ).all()
 
-    for user_id in user_ids:
-        await send_notification(bot, user_id, "ENERGY_FULL")
+    for user_id in await asyncio.to_thread(recipients):
+        await send_notification(bot, user_id, "ENERGY_FULL", preference_checked=True)

@@ -270,6 +270,7 @@ def test_on_ready_starts_scheduler_once(
             job_ids = [job.id for job in scheduler.get_jobs()]
             assert len(job_ids) == len(set(job_ids)) == 11
             assert "retry_lottery_results" in job_ids
+            assert "reset_all_daily_exp" not in job_ids
             assert setup.mock_calls == [call.start()]
             assert sync.await_count == invite_cache.await_count == 3
             lottery.assert_awaited_once_with(bot)
@@ -280,6 +281,9 @@ def test_on_ready_starts_scheduler_once(
             assert referral_job.func is jobs.process_referrals
             assert referral_job.next_run_time <= datetime.now(timezone.utc)
             assert referral_job.trigger.interval == timedelta(minutes=1)
+            wager_recovery = scheduler.get_job("recover_expired_pvp_wagers")
+            assert wager_recovery.func is jobs.recover_expired_pvp_wagers
+            assert wager_recovery.next_run_time <= datetime.now(timezone.utc)
             weekly_job = scheduler.get_job("send_weekly_leaderboard")
             assert weekly_job.func is jobs.send_weekly_leaderboard
             assert weekly_job.next_run_time <= datetime.now(timezone.utc)

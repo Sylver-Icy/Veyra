@@ -19,23 +19,6 @@ DAILY_FRIENDSHIP_CAP = 50
 
 
 # ---------------------------------------------------------------------------
-# Daily gain rules
-# ---------------------------------------------------------------------------
-
-def can_gain_friendship_today(current_daily_exp: int) -> bool:
-    """
-    Check whether the user can still gain friendship EXP today.
-
-    Args:
-        current_daily_exp (int): Friendship EXP already gained today
-
-    Returns:
-        bool: True if under the daily cap, False otherwise
-    """
-    return current_daily_exp < DAILY_FRIENDSHIP_CAP
-
-
-# ---------------------------------------------------------------------------
 # Progress & title calculation
 # ---------------------------------------------------------------------------
 

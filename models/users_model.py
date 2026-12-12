@@ -228,6 +228,7 @@ class Friendship(Base):
     )
     friendship_exp = Column(Integer, default=0)
     daily_exp = Column(Integer, default=0)
+    daily_exp_date = Column(Date, nullable=False, server_default=text("(now() AT TIME ZONE 'UTC')::date"))
 
     user = relationship("User", back_populates="friendship")
 
@@ -405,6 +406,26 @@ class UserEffects(Base):
         "User",
         back_populates="effects"
     )
+
+class PvpWager(Base):
+    __tablename__ = 'pvp_wagers'
+    __table_args__ = (
+        CheckConstraint('challenger_id <> target_id', name='pvp_wagers_different_players_check'),
+        CheckConstraint('bet > 0', name='pvp_wagers_positive_bet_check'),
+        CheckConstraint("status IN ('active', 'settled', 'refunded')", name='pvp_wagers_status_check'),
+        CheckConstraint('winner_id IN (challenger_id, target_id)', name='pvp_wagers_winner_check'),
+        Index('ix_pvp_wagers_active_expiry', 'expires_at', postgresql_where=text("status = 'active'")),
+    )
+
+    # The Discord interaction ID is stable if the same challenge is processed twice.
+    id = Column(BigInteger, primary_key=True, autoincrement=False)
+    challenger_id = Column(BigInteger, ForeignKey('wallet.user_id'), nullable=False)
+    target_id = Column(BigInteger, ForeignKey('wallet.user_id'), nullable=False)
+    bet = Column(Integer, nullable=False)
+    status = Column(String(8), nullable=False)
+    expires_at = Column(TIMESTAMP(timezone=True), nullable=False)
+    winner_id = Column(BigInteger, nullable=True)
+
 
 class BattleQueue(Base):
     __tablename__ = 'battle_queue'

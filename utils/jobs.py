@@ -7,11 +7,11 @@ from apscheduler.triggers.interval import IntervalTrigger
 from pytz import timezone
 
 from services.shop_services import prepare_daily_shops
-from services.friendship_services import reset_all_daily_exp
 from services.jobs_services import ENERGY_TICK_MINUTES, regen_energy_for_all
 from services.loan_services import send_due_loan_reminders
 from services.referral_notifications import process_referrals
 from services.alchemy_services import decay_all_strain
+from services.battle.wager_services import recover_expired_pvp_wagers
 
 from utils.embeds.leaderboard.weeklyleaderboard import send_weekly_leaderboard
 from utils.embeds.lottery.sendlottery import send_lottery, send_result
@@ -38,12 +38,6 @@ def schedule_jobs(bot):
         id=DAILY_SHOPS_JOB_ID,
         trigger=midnight_trigger,
         next_run_time=datetime.now(timezone("UTC")),
-        replace_existing=True,
-    )
-    scheduler.add_job(
-        reset_all_daily_exp,
-        id="reset_all_daily_exp",
-        trigger=midnight_trigger,
         replace_existing=True,
     )
     # The job records one result per Sunday UTC and retries pending posts every minute.
@@ -90,6 +84,13 @@ def schedule_jobs(bot):
         trigger=IntervalTrigger(minutes=1),
         next_run_time=datetime.now(timezone("UTC")),
         args=[bot],
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        recover_expired_pvp_wagers,
+        id="recover_expired_pvp_wagers",
+        trigger=IntervalTrigger(minutes=1),
+        next_run_time=datetime.now(timezone("UTC")),
         replace_existing=True,
     )
     scheduler.add_job(

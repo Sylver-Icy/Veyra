@@ -7,11 +7,10 @@ from models.users_model import BattleQueue
 
 from domain.battle.rules import queue_bet_validation
 
-from services.economy_services import check_wallet_full, remove_gold
+from services.economy_services import check_wallet_full
 from .battle_simulation import start_battle_simulation
 
 from utils.embeds.battleembed import build_match_found_embed, build_removed_from_queue_embed
-from utils.custom_errors import NotEnoughGoldError
 from utils.embeds.battleembed import send_battle_challenge
 from utils.emotes import GOLD_EMOJI
 from utils.send_dm import send_dm
@@ -163,47 +162,35 @@ async def try_to_start_battle_queue(ctx, user_id: int, min_bet: int, max_bet: in
             return "You are now open to a free battle ⚔️\nI’ll DM you when a match is found."
         return f"You are now open to battle ⚔️\nBet range: {min_bet} → {max_bet}{GOLD_EMOJI}\nI’ll DM you when a match is found."
 
-    with Session() as session:
-        if bet != 0:
+    if bet != 0:
+        with Session() as session:
             p1_gold, _ = check_wallet_full(p1_id, session)
             p2_gold, _ = check_wallet_full(p2_id, session)
 
-            if p1_gold < bet:
-                return f"You need {bet}{GOLD_EMOJI} to start this battle."
+        if p1_gold < bet:
+            return f"You need {bet}{GOLD_EMOJI} to start this battle."
 
-            if p2_gold < bet:
-                #remove from q nd dm
+        if p2_gold < bet:
+            with Session.begin() as session:
                 delete_from_queue(session, [p2_id])
-                session.commit()
-                embed = build_removed_from_queue_embed("Currently not enough gold in wallet. Queue again with smaller bet")
-                await send_dm(ctx.bot, p2_id, embed)
-                return f"<@{p2_id}> doesn’t have enough gold for this battle."
+            embed = build_removed_from_queue_embed("Currently not enough gold in wallet. Queue again with smaller bet")
+            await send_dm(ctx.bot, p2_id, embed)
+            return f"<@{p2_id}> doesn’t have enough gold for this battle."
 
-        embed = build_match_found_embed(p1_id, bet, ctx.channel.id)
-        dm_sent = await send_dm(ctx.bot, p2_id, embed)
-        if not dm_sent:
-            await ctx.respond(f"<@{p2_id}> battle’s ready ⚔️ \nTried to DM you but it didn’t go through. Check your privacy settings or blame Discord.")
-        result = await send_battle_challenge(ctx, p1_id, p2_id, bet)
+    embed = build_match_found_embed(p1_id, bet, ctx.channel.id)
+    dm_sent = await send_dm(ctx.bot, p2_id, embed)
+    if not dm_sent:
+        await ctx.respond(f"<@{p2_id}> battle’s ready ⚔️ \nTried to DM you but it didn’t go through. Check your privacy settings or blame Discord.")
+    result = await send_battle_challenge(ctx, p1_id, p2_id, bet)
 
-        if result is True:
-            if bet != 0:
-                try:
-                    remove_gold(p1_id, bet, session)
-                    remove_gold(p2_id, bet, session)
-                    session.commit()
+    if result is True:
+        p1_user = await ctx.bot.fetch_user(p1_id)
+        p2_user = await ctx.bot.fetch_user(p2_id)
+        wager_id = ctx.interaction.id if bet else None
+        await start_battle_simulation(ctx, p1_user, p2_user, bet, wager_id=wager_id)
+        return None
 
-                except NotEnoughGoldError:
-                    session.rollback()
-                    return "Gold check failed. Battle cancelled."
+    if result is False:
+        return "The challenge was rejected."
 
-            p1_user = await ctx.bot.fetch_user(p1_id)
-            p2_user = await ctx.bot.fetch_user(p2_id)
-            await start_battle_simulation(ctx, p1_user, p2_user, bet)
-
-            return None
-
-        if result is False:
-            return "The challenge was rejected."
-
-        # Timed out / no response: refund pot.
-        return "No response received. Match cancelled."
+    return "No response received. Match cancelled."

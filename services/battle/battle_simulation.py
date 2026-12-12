@@ -2,6 +2,7 @@
 ACTIVE_BATTLES = {}
 
 import asyncio
+import logging
 from contextlib import contextmanager
 
 import discord
@@ -13,13 +14,16 @@ from services.battle.campaign.campaign_services import fetch_veyra_loadout, get_
 from services.battle.content_registry import CONTENT_REGISTRY
 from services.battle.session_runner import BattleSession
 from services.battle.settlement_services import SettlementService
+from services.battle.wager_services import refund_pvp_wager, renew_pvp_wager, reserve_pvp_wager, settle_pvp_wager
 from services.battle.loadout_services import fetch_loadout
 from services.battle.spell_class import NoSpell
+from utils.custom_errors import NotEnoughGoldError
 from utils.embeds.battleembed import build_final_embed, build_result_embed, build_round_embed
 
 TIMEOUT_SECONDS = 50
 TIMEOUT_PENALTY = 25
 RESULT_DISPLAY_TIME = 12
+logger = logging.getLogger(__name__)
 
 
 def _build_player_fighter(user_id: int, name: str) -> Battle:
@@ -69,6 +73,7 @@ async def _run_battle_session(
     extract_moves,
     result_display_time: int,
     finalizer,
+    after_round=None,
 ):
     round_num = 1
     cur_message = None
@@ -103,6 +108,10 @@ async def _run_battle_session(
                 p2_name=round_names[1],
             )
 
+            result_state = session.get_result_state()
+            if after_round is not None and not await after_round(result_state):
+                return
+
             result_msg = await ctx.channel.send(
                 embed=build_result_embed(
                     round_num,
@@ -121,7 +130,6 @@ async def _run_battle_session(
 
             await asyncio.sleep(result_display_time)
 
-            result_state = session.get_result_state()
             if result_state.finished:
                 await finalizer(result_state)
                 return
@@ -145,15 +153,34 @@ async def _run_battle_session(
             pass
 
 
-async def start_battle_simulation(ctx, challenger: discord.User, target: discord.User, bet: int):
+async def start_battle_simulation(
+    ctx, challenger: discord.User, target: discord.User, bet: int, *, wager_id: int | None = None,
+):
+    if bool(bet) != (wager_id is not None):
+        raise ValueError("A funded battle requires a wager ID")
+
     if challenger.id in ACTIVE_BATTLES or target.id in ACTIVE_BATTLES:
         await ctx.respond("❌ One of the players is already in a battle. Finish it before starting another.")
         return
 
     ACTIVE_BATTLES[challenger.id] = "pvp"
     ACTIVE_BATTLES[target.id] = "pvp"
+    wager_open = False
 
     try:
+        if wager_id is not None:
+            try:
+                wager_open = await asyncio.to_thread(
+                    reserve_pvp_wager, wager_id, challenger.id, target.id, bet,
+                )
+            except NotEnoughGoldError:
+                await ctx.respond("One of you doesn't have enough gold for the wager anymore. Battle cancelled.")
+                return
+            if not wager_open:
+                await ctx.respond("One of you is already in a battle, or this challenge is closed.")
+                return
+            await ctx.send(f"🔥 {challenger.mention} vs {target.mention} — the battle begins!")
+
         session = BattleSession(
             BattleManager(
                 _build_player_fighter(challenger.id, challenger.name),
@@ -182,22 +209,41 @@ async def start_battle_simulation(ctx, challenger: discord.User, target: discord
             p2_move = view.moves.get(target.id)
             return p1_move, p2_move, p1_move is None, p2_move is None
 
+        settlement = None
+
+        async def record_wager_round(result_state):
+            nonlocal settlement, wager_open
+            if result_state.finished:
+                settlement = await asyncio.to_thread(
+                    settle_pvp_wager, wager_id, challenger.name, target.name, session.p1, session.p2,
+                )
+                if settlement is not None:
+                    wager_open = False
+                    return True
+            elif await asyncio.to_thread(renew_pvp_wager, wager_id):
+                return True
+
+            await ctx.channel.send("This wager expired. I'm calling off the battle.")
+            return False
+
         async def finalizer(_result_state):
-            settlement = SettlementService.resolve_pvp(
-                challenger_id=challenger.id,
-                challenger_name=challenger.name,
-                target_id=target.id,
-                target_name=target.name,
-                bet=bet,
-                p1=session.p1,
-                p2=session.p2,
-            )
+            result = settlement
+            if wager_id is None:
+                result = SettlementService.resolve_pvp(
+                    challenger_id=challenger.id,
+                    challenger_name=challenger.name,
+                    target_id=target.id,
+                    target_name=target.name,
+                    bet=0,
+                    p1=session.p1,
+                    p2=session.p2,
+                )
             await ctx.channel.send(
                 embed=build_final_embed(
-                    settlement.winner_name,
-                    settlement.loser_name,
+                    result.winner_name,
+                    result.loser_name,
                     bet,
-                    both_dead=settlement.both_dead,
+                    both_dead=result.both_dead,
                 )
             )
 
@@ -209,11 +255,18 @@ async def start_battle_simulation(ctx, challenger: discord.User, target: discord
             extract_moves=extract_moves,
             result_display_time=RESULT_DISPLAY_TIME,
             finalizer=finalizer,
+            after_round=record_wager_round if wager_id is not None else None,
         )
 
     finally:
-        ACTIVE_BATTLES.pop(challenger.id, None)
-        ACTIVE_BATTLES.pop(target.id, None)
+        try:
+            if wager_open:
+                await asyncio.to_thread(refund_pvp_wager, wager_id)
+        except Exception:
+            logger.exception("Failed to refund PvP wager %s. Recovery will retry after expiry.", wager_id)
+        finally:
+            ACTIVE_BATTLES.pop(challenger.id, None)
+            ACTIVE_BATTLES.pop(target.id, None)
 
 
 async def start_campaign_battle(ctx, player: discord.User, result_display_time: int = 12):

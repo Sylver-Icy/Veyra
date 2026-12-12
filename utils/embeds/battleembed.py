@@ -1,57 +1,42 @@
+from contextlib import suppress
+
 import discord
 from discord.ui import View, button, Button
-from services.economy_services import check_wallet, remove_gold
+
+
 class BattleRequestView(View):
-    def __init__(self, challenger: discord.User, target: discord.User, bet_amount: int):
+    def __init__(self, challenger: discord.User, target: discord.User):
         super().__init__(timeout=60)
         self.challenger = challenger
         self.target = target
-        self.bet_amount = bet_amount
         self.accepted = None
+
+    async def _answer(self, interaction: discord.Interaction, accepted: bool):
+        action = "accept" if accepted else "reject"
+        if interaction.user.id != self.target.id:
+            await interaction.response.send_message(f"You can't {action} someone else's challenge!", ephemeral=True)
+            return
+        if self.accepted is not None or self.is_finished():
+            await interaction.response.send_message("That challenge is already closed.", ephemeral=True)
+            return
+
+        self.accepted = accepted
+        for child in self.children:
+            child.disabled = True
+        self.stop()
+        emoji = "✅" if accepted else "❌"
+        with suppress(discord.HTTPException):
+            await interaction.response.edit_message(
+                content=f"{emoji} {self.target.mention} {action}ed {self.challenger.mention}'s challenge.", view=self,
+            )
 
     @button(label="Accept", style=discord.ButtonStyle.success)
     async def accept(self, button: Button, interaction: discord.Interaction):
-        if interaction.user.id != self.target.id:
-            await interaction.response.send_message("You can't accept someone else's challenge!", ephemeral=True)
-            return
-        if self.bet_amount != 0:
-            if self.bet_amount > check_wallet(self.target.id):
-                await interaction.response.send_message("You don't have enough gold to accept this. Aborting challenge.")
-                self.accepted = False
-                for child in self.children:
-                    child.disabled = True
-                await interaction.response.edit_message(
-                    content="❌ Challenge aborted coz of insuffiecient balance.",
-                    view=self
-                )
-            self.stop()
-            #accept the challange only if target has enough gold
-            remove_gold(self.target.id, self.bet_amount) #deduct the gold amount for pot
-        self.accepted = True
-        for child in self.children:
-            child.disabled = True
-
-        await interaction.response.edit_message(
-            content=f"✅ {self.target.mention} accepted {self.challenger.mention}'s challenge!",
-            view=self
-        )
-        self.stop()
+        await self._answer(interaction, True)
 
     @button(label="Reject", style=discord.ButtonStyle.danger)
     async def reject(self, button: Button, interaction: discord.Interaction):
-        if interaction.user.id != self.target.id:
-            await interaction.response.send_message("You can't reject someone else's challenge!", ephemeral=True)
-            return
-
-        self.accepted = False
-        for child in self.children:
-            child.disabled = True
-
-        await interaction.response.edit_message(
-            content=f"❌ {self.target.mention} rejected {self.challenger.mention}'s challenge.",
-            view=self
-        )
-        self.stop()
+        await self._answer(interaction, False)
 
 
 async def send_battle_challenge(ctx, challenger_id: int, target_id: int, bet_amount: int):
@@ -73,20 +58,21 @@ async def send_battle_challenge(ctx, challenger_id: int, target_id: int, bet_amo
     )
     embed.set_footer(text="You have 60 seconds to respond.")
 
-    view = BattleRequestView(challenger, target, bet_amount)
-    msg = await ctx.respond(content = f"<@{target_id}>", embed=embed, view=view)
-    await view.wait()
+    view = BattleRequestView(challenger, target)
+    try:
+        msg = await ctx.respond(content=f"<@{target_id}>", embed=embed, view=view)
+        await view.wait()
+    finally:
+        view.stop()
 
     if view.accepted is None:
-        if isinstance(msg, discord.WebhookMessage):
-            await msg.edit(content="⏰ Challenge timed out.", view=None)
-        else:
-            await msg.edit_original_response(content="⏰ Challenge timed out.", view=None)
-        return None
-    elif view.accepted:
-        return True
-    else:
-        return False
+        with suppress(discord.HTTPException):
+            if isinstance(msg, discord.WebhookMessage):
+                await msg.edit(content="⏰ Challenge timed out.", view=None)
+            else:
+                await msg.edit_original_response(content="⏰ Challenge timed out.", view=None)
+    return view.accepted
+
 
 def build_match_found_embed(opponent_name: str, bet_amount: int, channel_id: int) -> discord.Embed:
     title = "⚔️ Match Found!"

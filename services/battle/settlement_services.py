@@ -60,26 +60,27 @@ def _create_game_event(*args, **kwargs):
 
 class SettlementService:
     @staticmethod
-    def resolve_pvp(*, challenger_id: int, challenger_name: str, target_id: int, target_name: str, bet: int, p1, p2) -> SettlementResult:
+    def resolve_pvp(*, challenger_id: int, challenger_name: str, target_id: int, target_name: str,
+                    bet: int, p1, p2, session=None) -> SettlementResult:
+        if bet and session is None:
+            raise ValueError("A wager payout requires an active settlement transaction")
         if p1.hp <= 0 and p2.hp <= 0:
             return SettlementResult(winner_name=None, loser_name=None, both_dead=True)
 
         if p1.hp <= 0:
-            if bet != 0:
-                _add_gold(target_id, int((bet * 2) * 0.9))
-            _inc_battles_won(target_id)
-            _update_quest_progress(target_id, "BATTLE_WIN", 1)
-            _update_quest_progress(target_id, "BATTLE_WIN_STREAK", 1)
-            _decrease_quest_progress(challenger_id, "BATTLE_WIN_STREAK")
-            return SettlementResult(winner_name=target_name, loser_name=challenger_name)
+            winner_id, winner_name = target_id, target_name
+            loser_id, loser_name = challenger_id, challenger_name
+        else:
+            winner_id, winner_name = challenger_id, challenger_name
+            loser_id, loser_name = target_id, target_name
 
-        if bet != 0:
-            _add_gold(challenger_id, int((bet * 2) * 0.9))
-        _inc_battles_won(challenger_id)
-        _update_quest_progress(challenger_id, "BATTLE_WIN", 1)
-        _update_quest_progress(challenger_id, "BATTLE_WIN_STREAK", 1)
-        _decrease_quest_progress(target_id, "BATTLE_WIN_STREAK")
-        return SettlementResult(winner_name=challenger_name, loser_name=target_name)
+        if bet:
+            _add_gold(winner_id, int((bet * 2) * 0.9), session=session)
+        _inc_battles_won(winner_id, session=session)
+        _update_quest_progress(winner_id, "BATTLE_WIN", 1, session=session)
+        _update_quest_progress(winner_id, "BATTLE_WIN_STREAK", 1, session=session)
+        _decrease_quest_progress(loser_id, "BATTLE_WIN_STREAK", session=session)
+        return SettlementResult(winner_name=winner_name, loser_name=loser_name)
 
     @staticmethod
     def resolve_campaign(*, player_id: int, player_name: str, enemy_name: str, stage: int, p1, p2) -> SettlementResult:

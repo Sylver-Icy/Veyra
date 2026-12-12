@@ -135,16 +135,16 @@ def update_biggest_lottery_win(user_id: int, new_amount: int, *, session=None) -
             db_session.commit()
 
 
-def inc_battles_won(user_id: int, amount: int = 1) -> None:
+def inc_battles_won(user_id: int, amount: int = 1, *, session=None) -> None:
     """Increment the user's battle wins counter.
 
     Args:
         user_id: Discord user id.
         amount: Increment amount.
     """
-    with Session() as session:
-        ensure_user_stats(session, user_id)
-        session.execute(
+    with (Session() if session is None else nullcontext(session)) as db_session:
+        ensure_user_stats(db_session, user_id)
+        db_session.execute(
             update(UserStats)
             .where(UserStats.user_id == user_id)
             .values(
@@ -152,7 +152,8 @@ def inc_battles_won(user_id: int, amount: int = 1) -> None:
                 updated_at=func.now(),
             )
         )
-        session.commit()
+        if session is None:
+            db_session.commit()
 
 
 def inc_races_won(user_id: int, amount: int = 1) -> None:

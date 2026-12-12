@@ -31,16 +31,29 @@ ITEM_RATE = {
     "Paragon": (600, 900)
 }
 
-EXCLUDED_ITEMS = ["Hint Key", "Potion of EXP", "Jar of EXP", "Bread"]
+EXCLUDED_ITEMS = {
+    "Hint Key": ("sell",),
+    "Potion of EXP": ("sell",),
+    "Jar of EXP": ("sell",),
+    "Bread": ("sell",),
+    "Bag of Gold": ("sell", "buyback"),
+}
 DAILY_SHOPS_LOCK = 848562670, 2
+
+
+def _excluded_items(shop_type: str) -> list[str]:
+    return [name for name, shop_types in EXCLUDED_ITEMS.items() if shop_type in shop_types]
+
 
 def db_get_shop_items(shop_type: str):
     with Session() as session:
         items = (
             session.query(ShopDaily)
+            .join(ShopDaily.item)
             .where(ShopDaily.shop_type == shop_type)
             .where(ShopDaily.date == today())
             .where(ShopDaily.item_id.notin_(shard_item_ids()))
+            .where(Items.item_name.notin_(_excluded_items(shop_type)))
             .all()
         )
 
@@ -76,7 +89,7 @@ def _update_daily_shop(session, shop_date: date):
         session.query(Items)
         .where(Items.item_type == "item")
         .where(Items.item_rarity.in_(("Common", "Rare", "Epic")))
-        .where(Items.item_name.notin_(EXCLUDED_ITEMS))
+        .where(Items.item_name.notin_(_excluded_items("sell")))
         .where(Items.item_id.notin_(shard_item_ids()))
         .order_by(func.random())
         .limit(6)
@@ -122,6 +135,7 @@ def _update_daily_buyback_shop(session, shop_date: date):
         session.query(Items)
         .where(Items.item_type == "item")
         .where(Items.item_rarity.in_(("Common", "Rare", "Epic", "Legendary")))
+        .where(Items.item_name.notin_(_excluded_items("buyback")))
         .where(Items.item_id.notin_(sell_ids_subq))
         .where(Items.item_id.notin_(shard_item_ids()))
         .order_by(func.random())

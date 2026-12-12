@@ -35,7 +35,7 @@ def _track_gold_quest(user_id: int, gold_amount: int, quest_type: str, session=N
 # Wallet mutation services
 # ---------------------------------------------------------------------------
 
-def add_gold(user_id: int, gold_amount: int, session=None):
+def add_gold(user_id: int, gold_amount: int, session=None, *, track_quest: bool = True):
     """Add gold to a user's wallet.
 
     Args:
@@ -73,7 +73,8 @@ def add_gold(user_id: int, gold_amount: int, session=None):
             )
             raise UserNotFoundError(user_id)
         new_balance = result[0]
-        _track_gold_quest(user_id, gold_amount, "GOLD_EARN", session=session)
+        if track_quest:
+            _track_gold_quest(user_id, gold_amount, "GOLD_EARN", session=session)
         if owns_session:
             session.commit()
         return new_balance, gold_amount
@@ -88,7 +89,7 @@ def add_gold(user_id: int, gold_amount: int, session=None):
             session.close()
 
 
-def remove_gold(user_id: int, gold_amount: int, session=None):
+def remove_gold(user_id: int, gold_amount: int, session=None, *, track_quest: bool = True):
     """
     Remove gold from a user's wallet.
 
@@ -125,7 +126,8 @@ def remove_gold(user_id: int, gold_amount: int, session=None):
                 raise UserNotFoundError(user_id)
             raise NotEnoughGoldError(gold_amount, "gold")
         new_balance = result[0]
-        _track_gold_quest(user_id, gold_amount, "GOLD_SPEND", session=session)
+        if track_quest:
+            _track_gold_quest(user_id, gold_amount, "GOLD_SPEND", session=session)
         if owns_session:
             session.commit()
         return new_balance, gold_amount

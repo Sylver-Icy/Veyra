@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -26,13 +27,17 @@ def disable_notif(user_id: int):
         session.commit()
 
 
-async def send_notification(bot: Bot, user_id: int, notif_key: str):
+def _notification_enabled(user_id: int):
+    with Session() as session:
+        return notif_enabled(user_id, session)
+
+
+async def send_notification(bot: Bot, user_id: int, notif_key: str, *, preference_checked: bool = False):
     global _NOTIF_CACHE
 
     try:
-        with Session() as session:
-            if not notif_enabled(user_id, session):
-                return
+        if not preference_checked and not await asyncio.to_thread(_notification_enabled, user_id):
+            return
 
         if _NOTIF_CACHE is None:
             notif_path = Path(__file__).parent.parent / "utils/embeds/notif/notifcation.json"
