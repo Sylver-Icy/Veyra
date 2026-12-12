@@ -82,19 +82,36 @@ def _finish_delivery(delivery, complete: bool) -> None:
             ))
 
 
+async def _get_or_create_referral_role(guild, role_name: str):
+    # Discord allows duplicate role names. Serialize lookup and creation across workers.
+    with Session.begin() as session:
+        if not session.scalar(select(func.pg_try_advisory_xact_lock(guild.id))):
+            raise RuntimeError("Another worker is checking the referral role. Will retry.")
+
+        roles = [role for role in await guild.fetch_roles() if role.name == role_name]
+        if len(roles) > 1:
+            raise LookupError(f"Referral role {role_name!r} is ambiguous.")
+        if roles:
+            return roles[0]
+
+        return await guild.create_role(
+            name=role_name,
+            permissions=discord.Permissions.none(),
+            hoist=False,
+            mentionable=False,
+            reason="Create the automatic referral milestone reward",
+        )
+
+
 async def _deliver_role(bot, delivery) -> None:
     guild = bot.get_guild(REFERRAL_GUILD_ID)
     if guild is None:
         raise LookupError("The referral guild is unavailable.")
-
     role_name = INVITE_REWARDS[delivery.role_milestone]["name"]
-    roles = [role for role in guild.roles if role.name == role_name]
-    if len(roles) != 1:
-        raise LookupError(f"Referral role {role_name!r} is missing or ambiguous.")
+    role = await _get_or_create_referral_role(guild, role_name)
 
     # Fetch another snapshot on retry in case Discord granted it before our commit failed.
     member = await guild.fetch_member(delivery.user_id)
-    role = roles[0]
     if role not in member.roles:
         await member.add_roles(
             role, reason=f"Referral reward for {delivery.role_milestone} successful invites", atomic=True,

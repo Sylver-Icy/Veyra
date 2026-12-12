@@ -1893,28 +1893,45 @@ def test_referral_dm_delivery_is_leased_to_one_worker(referrals):
     assert referrals.state() == (10, {178: 1}, [1])
 
 
-@pytest.mark.parametrize("failure", ["discord", "payout-record"])
+@pytest.mark.parametrize("failure", ["discord", "payout-record", "new-role", "create-forbidden"])
 def test_referral_role_retry_is_independent_and_notifies_after_delivery(referrals, failure):
     from discord.ext import pages
 
     referrals.qualify(11)
     role = SimpleNamespace(name="Veyra Early Supporter")
     member = SimpleNamespace(roles=[], add_roles=AsyncMock())
-    guild = SimpleNamespace(roles=[role], fetch_member=AsyncMock(return_value=member))
+    create_role = failure in {"new-role", "create-forbidden"}
+    roles = [] if create_role else [role]
+    guild = SimpleNamespace(
+        id=referrals.service.REFERRAL_GUILD_ID,
+        fetch_roles=AsyncMock(side_effect=lambda: roles.copy()),
+        create_role=AsyncMock(),
+        fetch_member=AsyncMock(return_value=member),
+    )
     bot, user = referral_bot(guild)
     states_before_role = []
 
     def fail_commit(session):
         raise RuntimeError("Injected role payout record failure")
 
+    async def create_discord_role(**kwargs):
+        assert kwargs["name"] == role.name
+        assert kwargs["permissions"].value == 0
+        assert kwargs["hoist"] is kwargs["mentionable"] is False
+        if failure == "create-forbidden" and guild.create_role.await_count == 1:
+            raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Missing Manage Roles")
+        roles.append(role)
+        return role
+
     async def grant_role(*args, **kwargs):
         states_before_role.append(referrals.state())
-        if failure == "discord" and len(states_before_role) == 1:
+        if failure in {"discord", "new-role"} and len(states_before_role) == 1:
             raise RuntimeError("Injected Discord role failure")
         member.roles.append(role)
         if failure == "payout-record":
             event.listen(referrals.sessions, "before_commit", fail_commit, once=True)
 
+    guild.create_role.side_effect = create_discord_role
     member.add_roles.side_effect = grant_role
 
     referrals.run(bot)
@@ -1937,7 +1954,9 @@ def test_referral_role_retry_is_independent_and_notifies_after_delivery(referral
     referrals.run(restarted_bot)
     assert referrals.state() == (310, {178: 1, 179: 1}, [1, 3, 7, 11])
     assert member.roles == [role]
-    assert states_before_role == [game_rewards] * (2 if failure == "discord" else 1)
+    assert states_before_role == [game_rewards] * (2 if failure in {"discord", "new-role"} else 1)
+    assert roles == [role]
+    assert guild.create_role.await_count == {"new-role": 1, "create-forbidden": 2}.get(failure, 0)
     assert all(call.kwargs["atomic"] is True for call in member.add_roles.await_args_list)
     assert all(call.args == (referrals.service.REFERRAL_GUILD_ID,) for call in bot.get_guild.call_args_list)
     assert all(call.args == (referrals.service.REFERRAL_GUILD_ID,) for call in restarted_bot.get_guild.call_args_list)
@@ -1951,6 +1970,52 @@ def test_referral_role_retry_is_independent_and_notifies_after_delivery(referral
     assert role_dm["nonce"] != first["nonce"]
 
 
+def test_concurrent_referral_role_deliveries_create_one_role(referrals):
+    async def run():
+        creating = asyncio.Event()
+        finish_creation = asyncio.Event()
+        roles = []
+        role = SimpleNamespace(name="Veyra Early Supporter")
+        guild_id = referrals.service.REFERRAL_GUILD_ID
+        first = SimpleNamespace(roles=[], add_roles=AsyncMock())
+        second = SimpleNamespace(roles=[], add_roles=AsyncMock())
+
+        async def create_role(**kwargs):
+            creating.set()
+            await finish_creation.wait()
+            roles.append(role)
+            return role
+
+        first_guild = SimpleNamespace(
+            id=guild_id, fetch_roles=AsyncMock(return_value=[]),
+            create_role=AsyncMock(side_effect=create_role), fetch_member=AsyncMock(return_value=first),
+        )
+        second_guild = SimpleNamespace(
+            id=guild_id, fetch_roles=AsyncMock(side_effect=lambda: roles.copy()),
+            create_role=AsyncMock(), fetch_member=AsyncMock(return_value=second),
+        )
+        first_bot, _ = referral_bot(first_guild)
+        second_bot, _ = referral_bot(second_guild)
+        first_delivery = SimpleNamespace(user_id=referrals.inviter, role_milestone=11)
+        second_delivery = SimpleNamespace(user_id=referrals.other_inviter, role_milestone=11)
+        first_attempt = asyncio.create_task(referrals.worker._deliver_role(first_bot, first_delivery))
+        try:
+            await asyncio.wait_for(creating.wait(), timeout=5)
+            with pytest.raises(RuntimeError, match="Another worker"):
+                await referrals.worker._deliver_role(second_bot, second_delivery)
+        finally:
+            finish_creation.set()
+            await first_attempt
+
+        await referrals.worker._deliver_role(second_bot, second_delivery)
+        assert roles == [role]
+        first_guild.create_role.assert_awaited_once()
+        second_guild.create_role.assert_not_awaited()
+        assert first.add_roles.await_args.args == second.add_roles.await_args.args == (role,)
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("notifications_enabled", [True, False], ids=["closed-dms", "opted-out"])
 def test_referral_role_is_paid_even_when_the_dm_cannot_be_sent(referrals, notifications_enabled):
     from models.users_model import User
@@ -1960,7 +2025,10 @@ def test_referral_role_is_paid_even_when_the_dm_cannot_be_sent(referrals, notifi
         session.get(User, referrals.inviter).notif = notifications_enabled
     role = SimpleNamespace(name="Veyra Early Supporter")
     member = SimpleNamespace(roles=[], add_roles=AsyncMock())
-    guild = SimpleNamespace(roles=[role], fetch_member=AsyncMock(return_value=member))
+    guild = SimpleNamespace(
+        id=referrals.service.REFERRAL_GUILD_ID, fetch_roles=AsyncMock(return_value=[role]),
+        fetch_member=AsyncMock(return_value=member),
+    )
     bot, user = referral_bot(guild)
     user.send.side_effect = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "DMs closed")
 
