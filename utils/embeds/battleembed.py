@@ -78,7 +78,10 @@ async def send_battle_challenge(ctx, challenger_id: int, target_id: int, bet_amo
     await view.wait()
 
     if view.accepted is None:
-        await msg.edit_original_response(content="⏰ Challenge timed out.", view=None)
+        if isinstance(msg, discord.WebhookMessage):
+            await msg.edit(content="⏰ Challenge timed out.", view=None)
+        else:
+            await msg.edit_original_response(content="⏰ Challenge timed out.", view=None)
         return None
     elif view.accepted:
         return True
@@ -127,11 +130,14 @@ MOVE_EMOJI = {
 def _stat_line(p) -> str:
     return f"HP **{max(p.hp, 0)}** | ATK **{max(p.attack, 0)}** | DEF **{max(p.defense, 0)}** | SPD **{max(p.speed, 0)}** | MANA **{max(p.mana, 0)}**"
 
-def build_round_embed(round_num: int, p1, p2, challenger_name: str, target_name: str) -> discord.Embed:
+def build_round_embed(
+    round_num: int, p1, p2, challenger_name: str, target_name: str,
+    *, instructions: str = "Choose your move within **50s** — or bleed **25 HP** to hesitation. ⏳",
+) -> discord.Embed:
     title = f"🎬 Round {round_num} — The Duel Begins"
     desc = (
         f"**{challenger_name}** and **{target_name}** step back into stance.\n"
-        f"Choose your move within **50s** — or bleed **25 HP** to hesitation. ⏳\n\n"
+        f"{instructions}\n\n"
         f"— — — — — — — — — — — —\n"
         f"**{challenger_name}** → {_stat_line(p1)}\n"
         f"**{target_name}** → {_stat_line(p2)}"

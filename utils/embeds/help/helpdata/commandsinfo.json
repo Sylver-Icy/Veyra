@@ -127,12 +127,12 @@
   },
   "helloveyra": {
     "title": "👋 HelloVeyra",
-    "description": "Onboarding command that introduces/registers you with Veyra so account-linked systems can be used properly.",
+    "description": "Become friends with Veyra to register, or check your friendship if you already play.",
     "usage": "!helloVeyra",
     "category": "Prefix • Onboarding",
-    "cooldown": "15s",
+    "cooldown": "None",
     "examples": ["!helloVeyra"],
-    "notes": "Run this first if you are a brand-new player."
+    "notes": "New players can reply Yes to become friends and receive starter gifts."
   },
   "repayloan": {
     "title": "💳 Repayloan",

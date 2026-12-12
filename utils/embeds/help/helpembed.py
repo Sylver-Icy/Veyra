@@ -65,7 +65,7 @@ def build_prefix_help_embed() -> discord.Embed:
     )
     embed.add_field(
         name="🙋 Help & Profile",
-        value="`!helloVeyra` - Check your friendship status\n"
+        value="`!helloVeyra` - Become friends with Veyra or check your friendship\n"
               "`/commandhelp <command_name>` - Command docs",
         inline=False
     )
@@ -83,6 +83,7 @@ def build_slash_help_embed() -> discord.Embed:
     embed.add_field(
         name="⚔️ Battle",
         value="`/battle <target> <bet>` - PvP battle\n"
+              "`/tutorial battle` - Optional starter duel with Veyra\n"
               "`/campaign [delay]` - PvE campaign fight\n"
               "`/loadout` - Set weapon + spell\n"
               "`/open_to_battle <min_bet> <max_bet>` - Join auto-match queue",

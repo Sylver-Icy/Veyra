@@ -8,6 +8,8 @@ battle logic to the services layer.
 NOTE: Per project convention, keep this file focused on command handling only.
 """
 
+from contextlib import suppress
+
 import discord
 from discord.ext import commands
 from discord import Option
@@ -20,6 +22,7 @@ from services.battle.battle_simulation import (
 )
 from services.economy_services import check_wallet, remove_gold, add_gold
 from services.users_services import is_user
+from services.tutorial_services import TutorialType, tutorial_completed
 from services.battle.loadout_services import update_loadout
 from services.battle.campaign.campaign_services import (
     fetch_veyra_loadout,
@@ -56,6 +59,13 @@ class Battle(commands.Cog):
         5) On accept → run battle simulation.
            On reject/timeout → refund the pot.
         """
+
+        if not tutorial_completed(ctx.author.id, TutorialType.BATTLE):
+            with suppress(discord.HTTPException):
+                await ctx.respond(
+                    "Wanna practice first? Try `/tutorial battle` and I'll show you the moves",
+                    ephemeral=True,
+                )
 
         # --- Target sanity checks ---
         if target.id == ctx.author.id:

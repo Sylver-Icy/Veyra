@@ -15,7 +15,6 @@ class User(Base):
     joined = Column(TIMESTAMP, nullable=False)
     starter_given = Column(Boolean, nullable=False, default=False)
     energy = Column(Integer, default=0)
-    tutorial_state = Column(Integer, default=0)
     campaign_stage = Column(Integer, default=1)
     starter_loan_given = Column(Boolean, nullable=False, default=False)
     notif = Column(Boolean, nullable=False, default=True)
@@ -60,6 +59,14 @@ class User(Base):
         uselist=False,
         cascade="all, delete"
     )
+
+class TutorialCompletion(Base):
+    __tablename__ = 'tutorial_completions'
+
+    user_id = Column(BigInteger, ForeignKey('users.user_id', ondelete='CASCADE'), primary_key=True)
+    tutorial_type = Column(String(32), primary_key=True)
+    completed_at = Column(TIMESTAMP(timezone=True), nullable=True, server_default=func.now())
+
 
 class UserStats(Base):
     __tablename__ = 'user_stats'

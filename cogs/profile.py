@@ -3,7 +3,8 @@
 Profile + onboarding commands.
 
 This cog covers:
-- `!helloVeyra`: register user and start PvP onboarding
+- `!helloVeyra`: ask to become friends and register a player
+- `/tutorial`: choose an optional tutorial
 - `/help`: show help embed UI
 - `/commandhelp`: show info about a specific command
 - `/details`: show JSON-backed docs pages (topic based)
@@ -14,18 +15,18 @@ This file intentionally stays as a command/UI layer. Business logic lives in
 `services/*`.
 """
 
+import asyncio
+
 import discord
 
 from discord.ext import commands
 
 from services.friendship_services import check_friendship
-from services.inventory_services import give_item
-from services.jobs_services import JobsClass
 from services.response_services import create_response
 from services.users_services import add_user, get_user_profile, is_user
 from services.refferal_services import get_referral_card_data
 from services.battle.tutorial_battle_services import start_tutorial_battle
-from services.tutorial_services import TutorialState, get_tutorial_state
+from services.tutorial_services import TutorialType
 
 from domain.guild.commands_policies import non_spam_command
 
@@ -42,6 +43,9 @@ from utils.embeds.refferalembed import build_referral_card
 from utils.models.intromodel import create_intro_modal
 
 
+TUTORIAL_STARTERS = {TutorialType.BATTLE: start_tutorial_battle}
+
+
 def _commandhelp_autocomplete(ctx: discord.AutocompleteContext):
     query = (ctx.value or "").lower().strip()
     options = get_all_commandhelp_options()
@@ -55,21 +59,17 @@ class Profile(commands.Cog):
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+        self._pending_signups: set[int] = set()
 
     @commands.command()
     @non_spam_command()
     async def helloVeyra(self, ctx: commands.Context):
-        """Register a user and start the PvP onboarding duel."""
+        """Become friends with Veyra or check your friendship."""
 
         user_id = ctx.author.id
         user_name = ctx.author.name
 
         if is_user(user_id):
-            state = await get_tutorial_state(user_id)
-            if state != TutorialState.COMPLETED:
-                await start_tutorial_battle(ctx, ctx.author)
-                return
-
             try:
                 title, progress = check_friendship(user_id)
             except Exception:
@@ -97,19 +97,50 @@ class Profile(commands.Cog):
             await ctx.send(response)
             return
 
-        if not add_user(user_id, user_name):
-            await ctx.send("Something broke while making your profile. Try `!helloVeyra` again.")
+        if user_id in self._pending_signups:
+            await ctx.send("You haven't replied to my last message. YOU WANNA BE FRIENDS WITH ME OR NOT?")
             return
 
-        give_item(user_id, 183, 2, True)
-        user = JobsClass(user_id)
-        user.gain_energy(150)
+        def check(message):
+            return (
+                message.author == ctx.author and message.channel == ctx.channel
+                and message.content.strip().lower() in {"yes", "no"}
+            )
 
-        await ctx.send(
-            "Oh, you wanna say hello?\n"
-            "Let's see if you can fight first."
-        )
-        await start_tutorial_battle(ctx, ctx.author)
+        self._pending_signups.add(user_id)
+        try:
+            await ctx.send("Hy there wanna be frnds with me? (Yes/No)")
+            try:
+                reply = await self.bot.wait_for("message", check=check, timeout=30)
+            except asyncio.TimeoutError:
+                await ctx.send(f"Too slow ig you don't wanna be frnds {user_name}")
+                return
+
+            if reply.content.strip().lower() == "no":
+                await ctx.send("Go fuck yourself 😇")
+                return
+
+            if not add_user(user_id, user_name):
+                await ctx.send("Something broke while making your profile (maybe too ugly?). Try `!helloVeyra` again.")
+                return
+
+            await ctx.send(
+                "Yay! Here keep these bags of gold as a gift for our new friendship ^^\n"
+                "Here, take this flower from me too:3\n"
+                "Use `/help` to see what we can do together!"
+            )
+        finally:
+            self._pending_signups.discard(user_id)
+
+    @commands.slash_command(description="Pick a tutorial to play with Veyra.")
+    @non_spam_command()
+    @discord.option(
+        "tutorial_type", description="What do you want to learn?",
+        choices=[discord.OptionChoice(name=tutorial.value.title(), value=tutorial.value)
+                 for tutorial in TUTORIAL_STARTERS],
+    )
+    async def tutorial(self, ctx: discord.ApplicationContext, tutorial_type: str):
+        await TUTORIAL_STARTERS[TutorialType(tutorial_type)](ctx, ctx.author)
 
     # -----------------------------
     # Help / Docs

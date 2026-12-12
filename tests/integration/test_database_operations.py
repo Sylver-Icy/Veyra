@@ -280,6 +280,63 @@ def test_unversioned_database_with_objects_is_backed_up(database):
     assert values(engine, "SELECT version_num FROM alembic_version") == [APP_REVISION]
 
 
+def test_tutorial_migration_preserves_completed_battle_tutorials(database, monkeypatch):
+    from models.users_model import TutorialCompletion, User
+    from services import tutorial_services
+
+    engine, _ = database
+    config = Config(str(ROOT / "alembic.ini"))
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0007")
+
+    sessions = sessionmaker(bind=engine)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    with sessions.begin() as session:
+        session.add_all([
+            User(user_id=91001, user_name="Finished", joined=now, exp=100),
+            User(user_id=91002, user_name="In progress", joined=now, exp=200),
+            User(user_id=91003, user_name="Newcomer", joined=now),
+        ])
+        session.flush()
+        session.execute(text("UPDATE users SET tutorial_state = :state WHERE user_id = :user_id"), [
+            {"user_id": 91001, "state": -1},
+            {"user_id": 91002, "state": 1},
+            {"user_id": 91003, "state": 0},
+        ])
+
+    migrate.upgrade_database(engine)
+    migrate.upgrade_database(engine)
+
+    with sessions.begin() as session:
+        completions = session.scalars(select(TutorialCompletion)).all()
+        assert [(row.user_id, row.tutorial_type, row.completed_at) for row in completions] == [(91001, "battle", None)]
+        session.add(TutorialCompletion(user_id=91001, tutorial_type="economy"))
+    assert values(engine, "SELECT exp FROM users ORDER BY user_id") == [100, 200, 0]
+    assert values(engine, "SELECT tutorial_type FROM tutorial_completions ORDER BY tutorial_type") == ["battle", "economy"]
+    with pytest.raises(IntegrityError), sessions.begin() as session:
+        session.add(TutorialCompletion(user_id=91001, tutorial_type="battle"))
+
+    monkeypatch.setattr(tutorial_services, "_completion_store", lambda: (sessions, TutorialCompletion))
+    battle = tutorial_services.TutorialType.BATTLE
+    assert tutorial_services.tutorial_completed(91001, battle)
+    assert not tutorial_services.complete_tutorial(91001, battle)
+    assert not tutorial_services.tutorial_completed(91002, battle)
+    assert run_contending_operations(
+        engine, sessions,
+        lambda: tutorial_services.complete_tutorial(91003, battle),
+        lambda: tutorial_services.complete_tutorial(91003, battle),
+        locked_table="tutorial_completions",
+    ) == (True, False)
+    assert tutorial_services.tutorial_completed(91003, battle)
+
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.check(config)
+        command.downgrade(config, "0007")
+    assert values(engine, "SELECT tutorial_state FROM users ORDER BY user_id") == [-1, 0, -1]
+
+
 def test_queue_migration_accepts_zero_stakes_and_preserves_existing_entries(database):
     from models.users_model import BattleQueue, User
 
@@ -785,6 +842,128 @@ def run_contending_operations(engine, sessions, first_operation, second_operatio
             return first.result(timeout=5), second.result(timeout=5)
     finally:
         event.remove(engine, "before_cursor_execute", observe_lock)
+
+
+def test_signup_retries_grant_the_complete_starter_kit_once(database, monkeypatch):
+    from database.seed import seed_core_data
+    from domain.onboarding.rules import STARTER_GOLD_BAG_ID
+    from models.inventory_model import Inventory
+    from models.users_model import User, Wallet
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    seed_core_data(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+    from services import inventory_services, users_services
+
+    monkeypatch.setattr(users_services, "Session", sessions)
+    monkeypatch.setattr(inventory_services, "Session", sessions)
+    user_id = 91001
+    give_item = inventory_services.give_item
+
+    def signup():
+        return users_services.add_user(user_id, "New Player")
+
+    def fail_gold_bags(player_id, item_id, amount, **kwargs):
+        if item_id == STARTER_GOLD_BAG_ID:
+            raise RuntimeError("Injected starter kit failure")
+        give_item(player_id, item_id, amount, **kwargs)
+
+    with monkeypatch.context() as failure:
+        failure.setattr(inventory_services, "give_item", fail_gold_bags)
+        assert not signup()
+    with sessions() as session:
+        assert session.get(User, user_id) is None
+        assert session.get(Wallet, user_id) is None
+        assert not session.scalars(select(Inventory).where(Inventory.user_id == user_id)).all()
+
+    assert run_contending_operations(engine, sessions, signup, signup, locked_table="users") == (True, False)
+    with sessions() as session:
+        player = session.get(User, user_id)
+        assert player.energy == 150 and player.starter_given
+        assert session.get(Wallet, user_id).gold == 0
+        items = dict(session.execute(select(Inventory.item_id, Inventory.item_quantity)
+                                     .where(Inventory.user_id == user_id)).all())
+        assert items == {164: 1, 183: 2, 3001: 1}
+    assert inventory_services.get_inventory(user_id, "New Player", "potion")[0] is None
+    with sessions() as session:
+        assert session.get(Inventory, (user_id, 164)).item_quantity == 1
+
+
+@pytest.mark.parametrize("reply", ["yes", "no", None], ids=["accepted", "declined", "timed-out"])
+def test_hello_veyra_waits_for_friendship_consent_and_releases_pending_signup(monkeypatch, reply):
+    isolate_service_imports(monkeypatch)
+    from cogs import profile
+
+    author = SimpleNamespace(id=91001, name="New Player")
+    ctx = SimpleNamespace(author=author, channel=object(), send=AsyncMock())
+    register = Mock(return_value=True)
+    monkeypatch.setattr(profile, "add_user", register)
+    monkeypatch.setattr(profile, "is_user", lambda user_id: False)
+
+    async def wait_for(event, *, check, timeout):
+        assert event == "message" and timeout == 30
+        assert not check(SimpleNamespace(author=object(), channel=ctx.channel, content="yes"))
+        assert not check(SimpleNamespace(author=author, channel=object(), content="yes"))
+        if reply is None:
+            raise asyncio.TimeoutError
+        response = SimpleNamespace(author=author, channel=ctx.channel, content=f" {reply.upper()} ")
+        assert check(response)
+        return response
+
+    cog = profile.Profile(SimpleNamespace(wait_for=wait_for))
+    asyncio.run(cog.helloVeyra.callback(cog, ctx))
+    assert "wanna be frnds" in ctx.send.await_args_list[0].args[0]
+    assert not cog._pending_signups
+    if reply == "yes":
+        register.assert_called_once_with(author.id, author.name)
+        assert "take this flower" in ctx.send.await_args.args[0]
+    else:
+        register.assert_not_called()
+
+
+@pytest.mark.parametrize("completed", [False, True], ids=["gets-reminder", "already-complete"])
+def test_battle_tutorial_reminder_keeps_challenge_public_and_refunds_timeout(monkeypatch, completed):
+    isolate_service_imports(monkeypatch)
+    from cogs import battle
+    from utils.embeds.battleembed import BattleRequestView
+
+    starter = SimpleNamespace(id=91001, name="New Player")
+    target = SimpleNamespace(id=91002, name="Opponent")
+    bot = SimpleNamespace(user=SimpleNamespace(id=10), fetch_user=AsyncMock(side_effect=[starter, target]))
+    # Pycord returns a WebhookMessage for the public follow-up after a private response.
+    challenge = Mock(spec=discord.Interaction if completed else discord.WebhookMessage)
+    edit = AsyncMock()
+    if completed:
+        challenge.edit_original_response = edit
+    else:
+        challenge.edit = edit
+    responses = [challenge] if completed else [Mock(), challenge]
+    ctx = SimpleNamespace(author=starter, bot=bot, send=AsyncMock(), respond=AsyncMock(side_effect=responses))
+    lesson = Mock(return_value=completed)
+    debit, refund = Mock(), Mock()
+    for name, replacement in {
+        "is_user": Mock(return_value=True), "check_wallet": Mock(return_value=50),
+        "tutorial_completed": lesson, "remove_gold": debit, "add_gold": refund,
+    }.items():
+        monkeypatch.setattr(battle, name, replacement)
+    monkeypatch.setattr(BattleRequestView, "wait", AsyncMock(return_value=True))
+
+    cog = battle.Battle(bot)
+    asyncio.run(cog.battle.callback(cog, ctx, target, 10))
+
+    lesson.assert_called_once_with(starter.id, battle.TutorialType.BATTLE)
+    assert ctx.respond.await_count == (1 if completed else 2)
+    if not completed:
+        reminder = ctx.respond.await_args_list[0]
+        assert reminder.kwargs == {"ephemeral": True}
+        assert "/tutorial battle" in reminder.args[0]
+    assert not ctx.respond.await_args.kwargs.get("ephemeral")
+    assert ctx.respond.await_args.kwargs["content"] == f"<@{target.id}>"
+    edit.assert_awaited_once_with(content="⏰ Challenge timed out.", view=None)
+    debit.assert_called_once_with(starter.id, 10)
+    refund.assert_called_once_with(starter.id, 10)
 
 
 def test_concurrent_daily_shop_trades_cannot_overspend_or_oversell(daily_shop_trade):

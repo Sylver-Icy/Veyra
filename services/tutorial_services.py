@@ -1,92 +1,38 @@
-from enum import IntEnum
+from enum import Enum
 
-from discord import ApplicationContext
-
-
-class TutorialState(IntEnum):
-    NOT_STARTED = 0
-    IN_TUTORIAL_BATTLE = 1
-    COMPLETED = -1
+from sqlalchemy.dialects.postgresql import insert
 
 
-ALLOWED_DURING_TUTORIAL = {
-    "helloveyra",
-    "help",
-    "details",
-    "profile",
-}
-
-TUTORIAL_BLOCK_MESSAGE = "Finish your starter duel with `!helloVeyra` first."
+class TutorialType(str, Enum):
+    BATTLE = "battle"
 
 
-def _session_and_user_model():
+# Active progress belongs to the current process. A player can run one tutorial at a time.
+ACTIVE_TUTORIALS: set[int] = set()
+
+
+def _completion_store():
     from database.sessionmaker import Session
-    from models.users_model import User
+    from models.users_model import TutorialCompletion
 
-    return Session, User
-
-
-async def safe_send(ctx, content=None, **kwargs):
-    if isinstance(ctx, ApplicationContext):
-        if not ctx.response.is_done():
-            await ctx.respond(content, **kwargs)
-        else:
-            await ctx.followup.send(content, **kwargs)
-    else:
-        await ctx.send(content, **kwargs)
+    return Session, TutorialCompletion
 
 
-def _normalize_command(value):
-    if value is None:
-        return ""
-    return str(value).strip().lower()
-
-
-async def tutorial_completed(user_id: int):
-    Session, User = _session_and_user_model()
+def tutorial_completed(user_id: int, tutorial_type: TutorialType) -> bool:
+    Session, TutorialCompletion = _completion_store()
     with Session() as session:
-        user = session.get(User, user_id)
-        if not user:
-            return False
-        return _coerce_tutorial_state(user.tutorial_state) == TutorialState.COMPLETED
+        return session.get(TutorialCompletion, (user_id, tutorial_type.value)) is not None
 
 
-async def tutorial_guard(ctx, command_name, args):
-    state = await get_tutorial_state(ctx.author.id)
-
-    if state == TutorialState.COMPLETED:
-        return False
-
-    if _normalize_command(command_name) in ALLOWED_DURING_TUTORIAL:
-        return False
-
-    await safe_send(ctx, TUTORIAL_BLOCK_MESSAGE)
-    return True
-
-
-def _coerce_tutorial_state(raw_state) -> TutorialState:
-    try:
-        return TutorialState(raw_state)
-    except ValueError:
-        return TutorialState.NOT_STARTED
-
-
-async def get_tutorial_state(user_id: int) -> TutorialState:
-    Session, User = _session_and_user_model()
-    with Session() as session:
-        user = session.get(User, user_id)
-        if not user:
-            return TutorialState.NOT_STARTED
-
-        return _coerce_tutorial_state(user.tutorial_state)
-
-
-async def advance(user_id: int, state: TutorialState):
-    Session, User = _session_and_user_model()
-    with Session() as session:
-        user = session.get(User, user_id)
-        if not user:
-            return
-
-        user.tutorial_state = int(state)
-        session.commit()
+def complete_tutorial(user_id: int, tutorial_type: TutorialType) -> bool:
+    """Record completion and return True only for the first successful completion."""
+    Session, TutorialCompletion = _completion_store()
+    with Session.begin() as session:
+        first_completion = session.scalar(
+            insert(TutorialCompletion)
+            .values(user_id=user_id, tutorial_type=tutorial_type.value)
+            .on_conflict_do_nothing(index_elements=[TutorialCompletion.user_id, TutorialCompletion.tutorial_type])
+            .returning(TutorialCompletion.user_id)
+        )
+        # Any future first-completion reward belongs in this same transaction.
+    return first_completion is not None

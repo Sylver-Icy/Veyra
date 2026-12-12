@@ -13,6 +13,7 @@ from models.users_model import User, Upgrades
 
 from domain.inventory.rules import available_inventory_slots_for_user, allowed_stack_size
 from domain.battle.gear_shards import is_account_bound_shard_item
+from domain.onboarding.rules import STARTER_FLOWER_ID
 
 from services.users_services import is_user
 
@@ -292,17 +293,16 @@ def get_inventory(user_id: int, user_name: str, cataegory: str) -> Tuple[Optiona
         user = session.get(User, user_id)
         result = fetch_inventory(user_id, session=session, category=cataegory)
 
-        if not result:
-            if user.starter_given:
-                embed_pages = build_inventory(user_name, result)
-                return (None, embed_pages)
-            else:
-                give_item(user_id, 164, 1)
+        if not result and not user.starter_given:
+            # Older profiles may still be eligible for the original inventory gift.
+            user = session.get(User, user_id, with_for_update=True, populate_existing=True)
+            if not user.starter_given:
+                give_item(user_id, STARTER_FLOWER_ID, 1, session=session)
                 user.starter_given = True
                 session.commit()
                 return ("start_event", None)
-        else:
-            return (None, build_inventory(user_name, result))
+            result = fetch_inventory(user_id, session=session, category=cataegory)
+        return (None, build_inventory(user_name, result))
 
 def get_item_details(user_id, item_id: int):
     item_details = {}

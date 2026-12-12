@@ -16,6 +16,7 @@ from models.inventory_model import Inventory
 from models.users_model import User, UserStats, Wallet, Upgrades
 
 from domain.friendship.rules import friendship_title_and_progress
+from domain.onboarding.rules import STARTER_ENERGY, STARTER_FLOWER_ID, STARTER_GOLD_BAG_ID
 from services.battle.gear_shard_services import grant_starter_weapon_shard
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,7 @@ def ensure_user_stats(session, user_id: int) -> None:
 
 
 def add_user(user_id: int, user_name: str):
-    """Create a new user and related rows (wallet, stats).
+    """Create a new player and grant their starter gifts in one transaction.
 
     Args:
         user_id: Discord user id.
@@ -47,8 +48,13 @@ def add_user(user_id: int, user_name: str):
     Returns:
         True if created successfully, False otherwise.
     """
+    from services.inventory_services import give_item
+
     with Session() as session:
-        new_user = User(user_id=user_id, user_name=user_name, joined=datetime.utcnow())
+        new_user = User(
+            user_id=user_id, user_name=user_name, joined=datetime.utcnow(),
+            energy=STARTER_ENERGY, starter_given=True,
+        )
         new_user.wallet = Wallet()
         new_user.user_stats = UserStats()
         new_user.upgrades.append(Upgrades(upgrade_name="pockets", level=1))
@@ -56,6 +62,8 @@ def add_user(user_id: int, user_name: str):
         session.add(new_user)
         try:
             grant_starter_weapon_shard(user_id, session)
+            give_item(user_id, STARTER_FLOWER_ID, 1, overflow=True, session=session)
+            give_item(user_id, STARTER_GOLD_BAG_ID, 2, overflow=True, session=session)
             session.commit()
             return True
         except Exception as e:

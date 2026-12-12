@@ -17,7 +17,6 @@ import logging
 from utils.logger import setup_logging
 import discord
 from discord.ext import commands
-from discord.ext.commands import Context
 from discord import ApplicationContext
 
 from dotenv import load_dotenv
@@ -90,7 +89,6 @@ if ENABLE_TALK_TO_VEYRA:
     from services.talk_to_veyra.user_builder import build_chat_user
 from services.onboadingservices import greet
 from services.response_services import create_response
-from services.tutorial_services import tutorial_guard
 from services.refferal_services import create_inv_cache, handle_member_join
 
 from utils.chatexp import chatexp
@@ -135,7 +133,11 @@ async def is_registered(ctx):
         return True
 
     if not is_user(ctx.author.id):
-        await ctx.send("You are not frnds with Veyra! Use `!helloVeyra` to get started.")
+        message = "You are not frnds with Veyra! Use `!helloVeyra` to get started."
+        if isinstance(ctx, ApplicationContext):
+            await ctx.respond(message, ephemeral=True)
+        else:
+            await ctx.send(message)
         return False
 
     return True
@@ -166,81 +168,6 @@ async def channel_policy_guard(ctx):
         raise WrongChannelError(f"❌ Use this command in: {chans}")
 
     raise WrongChannelError("❌ This command isn’t allowed in this channel.")
-
-
-def _extract_slash_command_path_and_args(ctx: ApplicationContext):
-    """Extract the full slash command path and concrete option values.
-
-    Discord nested slash commands (for example `/check wallet`) store the
-    subcommand name inside `interaction.data.options`, not in `ctx.options`.
-    """
-    interaction = getattr(ctx, "interaction", None)
-    data = getattr(interaction, "data", None) or {}
-
-    if not isinstance(data, dict):
-        fallback_name = getattr(ctx.command, "qualified_name", ctx.command.name)
-        fallback_args = list(ctx.options.values()) if ctx.options else []
-        return fallback_name, fallback_args
-
-    path_parts = []
-    arg_values = []
-
-    root_name = data.get("name")
-    if root_name:
-        path_parts.append(str(root_name))
-
-    current_options = data.get("options") or []
-
-    while current_options:
-        first = current_options[0]
-        if not isinstance(first, dict) or first.get("type") not in (1, 2):
-            break
-
-        option_name = first.get("name")
-        if option_name:
-            path_parts.append(str(option_name))
-
-        current_options = first.get("options") or []
-
-    for option in current_options:
-        if isinstance(option, dict) and "value" in option:
-            arg_values.append(option["value"])
-
-    if not arg_values and ctx.options:
-        arg_values = list(ctx.options.values())
-
-    fallback_name = getattr(ctx.command, "qualified_name", ctx.command.name)
-    return " ".join(path_parts).strip() or fallback_name, arg_values
-
-
-@bot.check
-async def tutorial_check(ctx):
-    if ctx.command is None or ctx.command.name in ["helloVeyra", "help"]:
-        return True
-
-    # 🚨 normalize args for prefix vs slash
-    if isinstance(ctx, Context):
-        # prefix commands: [self, ctx, *user_args]
-        content = ctx.message.content
-        parts = content.split()
-        command_name = getattr(ctx.command, "qualified_name", ctx.command.name)
-        args = parts[1:]  # everything after command
-    elif isinstance(ctx, ApplicationContext):
-        command_name, args = _extract_slash_command_path_and_args(ctx)
-    else:
-        command_name = getattr(ctx.command, "qualified_name", ctx.command.name)
-        args = []
-
-    blocked = await tutorial_guard(
-        ctx,
-        command_name,
-        args
-    )
-
-    if blocked:
-        raise commands.CheckFailure("Blocked by tutorial")
-
-    return True
 
 
 # ─── EVENTS ───────────────────────────────────────────────────────

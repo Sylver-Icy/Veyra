@@ -5,10 +5,11 @@ from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from runpy import run_path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call
 
 import dotenv
+import discord
 import pytest
 from apscheduler.events import EVENT_JOB_EXECUTED
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -114,6 +115,51 @@ def test_cog_loading_controls_discord_login(
     assert len(attempted) == 14
     startup, engine = startup_database_stub
     assert startup.mock_calls == [call.migrate(engine), call.seed(engine)]
+
+
+def test_new_players_get_registration_prompt_and_registered_players_can_play(
+    startup_environment, startup_database_stub, monkeypatch,
+):
+    from domain.guild.guild_config import VEYRA_GUILD_ID
+
+    monkeypatch.setattr(commands.Bot, "run", Mock())
+
+    async def run():
+        namespace = run_path(str(ENTRY_POINT), run_name="__main__")
+        bot = namespace["bot"]
+        monkeypatch.setitem(namespace["is_registered"].__globals__, "is_user", lambda user_id: user_id == 2)
+        for context_type in (commands.Context, discord.ApplicationContext):
+            ctx = Mock(spec=context_type)
+            ctx.command = SimpleNamespace(name="battle")
+            ctx.guild = SimpleNamespace(id=VEYRA_GUILD_ID)
+            ctx.channel = SimpleNamespace(id=10)
+            ctx.author = SimpleNamespace(id=1)
+            ctx.respond = AsyncMock()
+            ctx.send = AsyncMock()
+            assert not await bot.can_run(ctx)
+            if context_type is discord.ApplicationContext:
+                assert "!helloVeyra" in ctx.respond.await_args.args[0]
+                assert ctx.respond.await_args.kwargs == {"ephemeral": True}
+                ctx.send.assert_not_awaited()
+            else:
+                assert "!helloVeyra" in ctx.send.await_args.args[0]
+                assert not ctx.send.await_args.kwargs
+                ctx.respond.assert_not_awaited()
+
+            ctx.author.id = 2
+            assert await bot.can_run(ctx)
+
+        tutorial = next(command for command in bot.pending_application_commands if command.name == "tutorial")
+        [option] = tutorial.options
+        assert option.name == "tutorial_type"
+        assert [(choice.name, choice.value) for choice in option.choices] == [("Battle", "battle")]
+        start_lesson = AsyncMock()
+        tutorial_globals = tutorial.callback.__globals__
+        monkeypatch.setitem(tutorial_globals["TUTORIAL_STARTERS"], tutorial_globals["TutorialType"].BATTLE, start_lesson)
+        await tutorial.callback(bot.get_cog("Profile"), ctx, tutorial_type="battle")
+        start_lesson.assert_awaited_once_with(ctx, ctx.author)
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize(
