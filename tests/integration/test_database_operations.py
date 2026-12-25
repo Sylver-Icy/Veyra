@@ -1012,7 +1012,7 @@ def daily_shop_trade(request, database, monkeypatch):
 
     sale_reply = (
         f"Great doing business with you! I transferred your 14 {GOLD_EMOJI}.\n"
-        "You can check with `!checkwallet` :3"
+        "You can check with `/check wallet` :3"
     )
     return SimpleNamespace(
         engine=engine,

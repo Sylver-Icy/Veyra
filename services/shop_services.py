@@ -408,6 +408,6 @@ def cashout_chips(user_id: int, pack_id: str):
             raise
 
     return (
-        f"✅ Cashout Succesfull for **{name}**\n"
+        f"✅ Cashout Successful for **{name}**\n"
         f"Added **{total_gold}** {GOLD_EMOJI} (`{gold}` + `{bonus}` bonus)"
     )
