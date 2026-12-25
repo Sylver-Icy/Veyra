@@ -113,7 +113,7 @@
         },
         {
           "name": "Pair match",
-          "value": "Exactly two matching symbols pay **1.66×**, rounded to the nearest chip. A 10-chip bet pays 17 chips for a pair. No match loses the stake.",
+          "value": "Exactly two matching symbols pay **1.6×**, rounded to the nearest chip. A 10-chip bet pays 16 chips for a pair. No match loses the stake.",
           "inline": false
         },
         {

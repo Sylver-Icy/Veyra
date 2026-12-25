@@ -153,7 +153,7 @@ def slots_game(bet: int, choice: str) -> GameResult:
         )
 
     if a == b or b == c or a == c:
-        mult = 1.66
+        mult = 1.6
         payout = round(bet * mult)
         delta = payout - bet
         return GameResult(

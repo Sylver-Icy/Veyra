@@ -339,7 +339,7 @@ Start with `!play`. Reply in the same channel within 30 seconds. Each of four st
 |---|---:|---|
 | Flipcoin | 1–5,000 | 2× for the right side |
 | Roulette | 10–2,500 | 10× for the right number |
-| Slots | 10–2,000 | 1.66× for a pair, 4–25× for triples |
+| Slots | 10–2,000 | 1.6× for a pair, 4–25× for triples |
 | Dungeon | 10–3,000 | Varies by area |
 
 | Area | Death Chance | Multiplier |

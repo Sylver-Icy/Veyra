@@ -106,7 +106,7 @@ from domain.guild.guild_config import get_config, is_channel_allowed, ChannelPol
 intents = discord.Intents.default()
 intents.members = True
 intents.message_content = True
-bot = commands.Bot(command_prefix="!", intents=intents, case_insensitive=True, help_command=None)
+bot = commands.Bot(command_prefix="!", intents=intents, case_insensitive=True, help_command=None, allowed_mentions=discord.AllowedMentions(everyone=False, roles=False))
 
 
 
