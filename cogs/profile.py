@@ -32,10 +32,10 @@ from domain.guild.commands_policies import non_spam_command
 
 
 from utils.embeds.help.helpembed import (
+    HelpView,
     DETAILS_MAP,
     get_command_info_embed,
     get_all_commandhelp_options,
-    get_help_embed,
     get_json_pages_embed,
 )
 from utils.embeds.profileembed import ProfilePagerView, build_profile_embed_page_1
@@ -146,9 +146,8 @@ class Profile(commands.Cog):
     @commands.cooldown(1, 25, commands.BucketType.user)
     @non_spam_command()
     async def help(self, ctx):
-        """Show help embed + interactive view."""
-        embed, view = get_help_embed(ctx.author)
-        view.message = await ctx.respond(embed=embed, view=view)
+        """Show the help menu with a category dropdown."""
+        await ctx.respond(view=HelpView(ctx.author, self.bot))
 
     @commands.slash_command(description="Get detailed help for a specific command.")
     @commands.cooldown(1, 5, commands.BucketType.user)

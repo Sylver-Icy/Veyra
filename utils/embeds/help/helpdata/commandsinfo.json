@@ -9,7 +9,7 @@
   },
   "flipcoin": {
     "title": "🪙 Flipcoin",
-    "description": "Flip a coin for free.",
+    "description": "Flip a coin??",
     "usage": "!flipcoin",
     "category": "Prefix • Fun",
     "cooldown": "None",
@@ -18,7 +18,7 @@
   },
   "solve_wordle": {
     "title": "🧠 Solve Wordle",
-    "description": "Solve Wordle together in a thread.",
+    "description": "Solve Wordle together.",
     "usage": "!solve_wordle",
     "category": "Prefix • Games",
     "cooldown": "One active session per user",
@@ -27,7 +27,7 @@
   },
   "play": {
     "title": "🎮 Play",
-    "description": "Guess my numbers across four rounds for lootboxes.",
+    "description": "Try to read my mind and get gifts.",
     "usage": "!play",
     "category": "Prefix • Games",
     "cooldown": "12 hours after finishing",
@@ -36,7 +36,7 @@
   },
   "info": {
     "title": "ℹ️ Info",
-    "description": "Look up an item by name for free.",
+    "description": "Look up an item.",
     "usage": "!info <item_name>",
     "category": "Prefix • Inventory",
     "cooldown": "5s",
@@ -45,7 +45,7 @@
   },
   "use": {
     "title": "🪄 Use",
-    "description": "Use one item from your inventory.",
+    "description": "Use an item.",
     "usage": "!use <item_name>",
     "category": "Prefix • Inventory",
     "cooldown": "None",
@@ -54,7 +54,7 @@
   },
   "open": {
     "title": "🎁 Open",
-    "description": "Open one lootbox for gold and possible extra drops.",
+    "description": "Open a lootbox.",
     "usage": "!open <lootbox_name>",
     "category": "Prefix • Lootbox",
     "cooldown": "5s",
@@ -63,7 +63,7 @@
   },
   "buy": {
     "title": "🛍️ Buy",
-    "description": "Buy from today’s shop. Quantity defaults to one.",
+    "description": "Buy from today’s shop.",
     "usage": "!buy <item_name> [amount]",
     "category": "Prefix • Shop",
     "cooldown": "5s",
@@ -72,7 +72,7 @@
   },
   "sell": {
     "title": "💸 Sell",
-    "description": "Sell wanted items or smelted bars.",
+    "description": "Sell items to the shop.",
     "usage": "!sell <item_name> <amount>",
     "category": "Prefix • Shop",
     "cooldown": "5s",
@@ -81,7 +81,7 @@
   },
   "buychips": {
     "title": "🪙 Buychips",
-    "description": "Exchange gold for a chip pack.",
+    "description": "Buy chips with gold.",
     "usage": "!buychips <pack_id>",
     "category": "Prefix • Casino",
     "cooldown": "None",
@@ -90,7 +90,7 @@
   },
   "cashout": {
     "title": "💵 Cashout",
-    "description": "Exchange chips for gold.",
+    "description": "Turn chips into gold.",
     "usage": "!cashout <pack_id>",
     "category": "Prefix • Casino",
     "cooldown": "None",
@@ -117,7 +117,7 @@
   },
   "bet": {
     "title": "🏇 Bet",
-    "description": "Back a Rabbit, Turtle or Fox with gold.",
+    "description": "Bet on a Rabbit, Turtle or Fox.",
     "usage": "!bet <animal> <amount>",
     "category": "Prefix • Race",
     "cooldown": "One bet per race",
@@ -126,7 +126,7 @@
   },
   "helloveyra": {
     "title": "👋 HelloVeyra",
-    "description": "Become friends with me or check your friendship.",
+    "description": "Register or check your friendship.",
     "usage": "!helloVeyra",
     "category": "Prefix • Onboarding",
     "cooldown": "None",
@@ -162,7 +162,7 @@
   },
   "introduction": {
     "title": "📝 Introduction",
-    "description": "Fill out a server introduction form.",
+    "description": "Introduce yourself.",
     "usage": "/introduction",
     "category": "Slash • Social",
     "cooldown": "None",
@@ -171,7 +171,7 @@
   },
   "profile": {
     "title": "🧾 Profile",
-    "description": "Browse your player profile.",
+    "description": "See your profile.",
     "usage": "/profile",
     "category": "Slash • Profile",
     "cooldown": "250s",
@@ -180,7 +180,7 @@
   },
   "invite": {
     "title": "🎟️ Invite",
-    "description": "Check your successful invites and next reward.",
+    "description": "See your invites.",
     "usage": "/invite",
     "category": "Slash • Profile",
     "cooldown": "250s",
@@ -189,7 +189,7 @@
   },
   "battle": {
     "title": "⚔️ Battle",
-    "description": "Challenge a player for gold.",
+    "description": "Fight someone to death.",
     "usage": "/battle <target> <bet>",
     "category": "Slash • Battle",
     "cooldown": "None",
@@ -198,7 +198,7 @@
   },
   "loadout": {
     "title": "🧰 Loadout",
-    "description": "Equip a weapon and spell from your gear.",
+    "description": "Swap your weapons and spells.",
     "usage": "/loadout",
     "category": "Slash • Battle",
     "cooldown": "None",
@@ -207,7 +207,7 @@
   },
   "campaign": {
     "title": "🗺️ Campaign",
-    "description": "Fight through the 15 campaign stages.",
+    "description": "Fight me.",
     "usage": "/campaign [delay]",
     "category": "Slash • Battle",
     "cooldown": "None",
@@ -216,7 +216,7 @@
   },
   "open_to_battle": {
     "title": "🤝 Open To Battle",
-    "description": "Join free PvP matchmaking.",
+    "description": "Join the battle queue.",
     "usage": "/open_to_battle",
     "category": "Slash • Battle",
     "cooldown": "None",
@@ -225,7 +225,7 @@
   },
   "smelt": {
     "title": "🔥 Smelt",
-    "description": "Turn ore and coal into metal bars.",
+    "description": "Turn ore into bars.",
     "usage": "/smelt <bar_name> <amount>",
     "category": "Slash • Crafting",
     "cooldown": "None",
@@ -234,7 +234,7 @@
   },
   "brew": {
     "title": "🧪 Brew",
-    "description": "Brew a potion at your stand.",
+    "description": "Brew a potion.",
     "usage": "/brew <potion_name>",
     "category": "Slash • Crafting",
     "cooldown": "None",
@@ -251,7 +251,7 @@
   },
   "transfer_gold": {
     "title": "💰 Transfer Gold",
-    "description": "Send gold to another player.",
+    "description": "Send someone gold.",
     "usage": "/transfer_gold <target_user> <amount>",
     "category": "Slash • Economy",
     "cooldown": "None",
@@ -260,7 +260,7 @@
   },
   "start_race": {
     "title": "🏁 Start Race",
-    "description": "Open a three-minute window for gold bets.",
+    "description": "Start an animal race.",
     "usage": "/start_race",
     "category": "Slash • Race",
     "cooldown": "15m per guild",
@@ -269,7 +269,7 @@
   },
   "wordle_hint": {
     "title": "🧩 Wordle Hint",
-    "description": "Get a suggested Wordle guess.",
+    "description": "Get a Wordle hint.",
     "usage": "/wordle_hint <guess1> <pattern1> [more pairs]",
     "category": "Slash • Games",
     "cooldown": "None",
@@ -278,7 +278,7 @@
   },
   "quest": {
     "title": "📜 Quest",
-    "description": "Get a quest, check progress or claim a reward.",
+    "description": "Get a quest or claim your reward.",
     "usage": "/quest",
     "category": "Slash • Progression",
     "cooldown": "None",
@@ -287,7 +287,7 @@
   },
   "transfer_item": {
     "title": "📦 Transfer Item",
-    "description": "Send items to a friend or give me a gift.",
+    "description": "Send someone an item.",
     "usage": "/transfer_item <target> <item_name> <amount>",
     "category": "Slash • Inventory",
     "cooldown": "None",
@@ -296,7 +296,7 @@
   },
   "find_item": {
     "title": "🔎 Find Item",
-    "description": "Search shop stock, listings and owners for 25G.",
+    "description": "Find who has an item. Costs 25G.",
     "usage": "/find_item <item_name>",
     "category": "Slash • Inventory",
     "cooldown": "None",
@@ -305,7 +305,7 @@
   },
   "create_listing": {
     "title": "🧾 Create Listing",
-    "description": "List an item at a price per unit.",
+    "description": "Sell to other players.",
     "usage": "/create_listing <item_name> <quantity> <price>",
     "category": "Slash • Marketplace",
     "cooldown": "2 uses/hour",
@@ -314,7 +314,7 @@
   },
   "loadmarketplace": {
     "title": "🛍️ Loadmarketplace",
-    "description": "Browse active listings from other players.",
+    "description": "See what players are selling.",
     "usage": "/loadmarketplace",
     "category": "Slash • Marketplace",
     "cooldown": "15s",
@@ -323,7 +323,7 @@
   },
   "buy_from_marketplace": {
     "title": "🪙 Buy From Marketplace",
-    "description": "Buy a quantity from a listing by ID.",
+    "description": "Buy from a player.",
     "usage": "/buy_from_marketplace <listing_id> <quantity>",
     "category": "Slash • Marketplace",
     "cooldown": "5s",
@@ -332,7 +332,7 @@
   },
   "delete_listing": {
     "title": "🗑️ Delete Listing",
-    "description": "Cancel your listing and reclaim unsold items.",
+    "description": "Take your listing down.",
     "usage": "/delete_listing <listing_id>",
     "category": "Slash • Marketplace",
     "cooldown": "30s",
@@ -341,7 +341,7 @@
   },
   "shop": {
     "title": "🛒 Shop",
-    "description": "View today’s stock and buyback prices.",
+    "description": "See today’s shop.",
     "usage": "/shop",
     "category": "Slash • Shop",
     "cooldown": "15s",
@@ -350,7 +350,7 @@
   },
   "casino": {
     "title": "🎰 Casino",
-    "description": "See today’s chip and cashout packs.",
+    "description": "See today’s chip packs.",
     "usage": "/casino",
     "category": "Slash • Gambling",
     "cooldown": "155s",
@@ -359,7 +359,7 @@
   },
   "work": {
     "title": "🛠️ Work",
-    "description": "Spend energy on a job.",
+    "description": "Work for me ;)",
     "usage": "/work <knight|digger|miner|explorer|thief> [target]",
     "category": "Slash Group • Jobs",
     "cooldown": "Energy required",
@@ -368,7 +368,7 @@
   },
   "check": {
     "title": "📊 Check",
-    "description": "Inspect your character, storage or upgrades.",
+    "description": "Check your stats.",
     "usage": "/check <wallet|energy|inventory|exp|smelter|brewing_stand|pockets|status>",
     "category": "Slash Group • Checks",
     "cooldown": "None",
@@ -377,7 +377,7 @@
   },
   "gamble": {
     "title": "🎲 Gamble",
-    "description": "Play a casino game using chips.",
+    "description": "Bet your chips.",
     "usage": "/gamble <flipcoin|roulette|slots|dungeon> <bet> [choice/number/area]",
     "category": "Slash Group • Gambling",
     "cooldown": "None",
@@ -390,7 +390,7 @@
     "category": "Slash • Battle",
     "cooldown": "One active tutorial per player",
     "examples": ["/tutorial battle"],
-    "description": "Practice the battle controls with me.",
+    "description": "Practice a battle.",
     "notes": "Choose Battle. Practice is optional and replayable. After two minutes without a move, you’ll start over."
   },
   "work knight": {
@@ -439,7 +439,7 @@
   },
   "check wallet": {
     "title": "Wallet",
-    "description": "Check your gold and chips.",
+    "description": "See your gold and chips.",
     "usage": "/check wallet",
     "category": "Slash • Checks",
     "cooldown": "None",
@@ -456,7 +456,7 @@
   },
   "check inventory": {
     "title": "Inventory",
-    "description": "Browse items by type or rarity.",
+    "description": "See your items.",
     "usage": "/check inventory [category]",
     "category": "Slash • Checks",
     "cooldown": "None",

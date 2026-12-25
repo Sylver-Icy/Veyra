@@ -134,14 +134,30 @@ def test_help_matches_the_registered_commands_and_topics(
     async def run():
         bot = run_path(str(ENTRY_POINT), run_name="__main__")["bot"]
         player = SimpleNamespace(id=1)
-        prefix, view = help_ui.get_help_embed(player)
-        assert view.prefix_button.disabled
+        view = help_ui.HelpView(player, bot)
         interaction = SimpleNamespace(user=player, response=SimpleNamespace(edit_message=AsyncMock()))
-        await view.slash_button.callback(interaction)
-        slash = interaction.response.edit_message.await_args.kwargs["embed"]
-        assert view.slash_button.disabled
-        assert_fits(prefix)
-        assert_fits(slash)
+
+        def menu_text():
+            text = "\n".join(item.content for item in view.walk_children() if isinstance(item, discord.ui.TextDisplay))
+            assert len(text) <= 4000
+            assert len(list(view.walk_children())) <= 40
+            assert all(len(option.label) <= 100 for option in view.menu.options)
+            return text
+
+        async def pick(index):
+            view.menu.refresh_state(Mock(spec=discord.Interaction, data={"values": [str(index)]}))
+            await view.pick_category(interaction)
+
+        home = menu_text()
+        pages = []
+        for index, (_, name, _, _) in enumerate(help_ui.HELP_MENU):
+            assert name in home
+            await pick(index)
+            assert interaction.response.edit_message.await_args.kwargs == {"view": view}
+            pages.append(menu_text())
+        await pick(-1)
+        assert menu_text() == home
+        menu = "\n".join(pages)
 
         registered = {"!" + cmd.name for cmd in bot.commands}
         slash_commands = {cmd.name: cmd for cmd in bot.pending_application_commands}
@@ -160,8 +176,15 @@ def test_help_matches_the_registered_commands_and_topics(
             assert_fits(card)
             usage = next(field.value for field in card.fields if field.name == "Usage")
             assert usage.strip("`").split(" <")[0].split(" [")[0] == name
-            menu = prefix if name.startswith("!") else slash
-            assert any(usage in field.value for field in menu.fields), name
+            group = name.split()[0] if name[1:].split()[0] in groups else name
+            assert name in ("!ping", "/help") or f"`{name}`" in menu or f"`{group}`" in menu, name
+
+        # every ! command can show its format when something is missing
+        for command in bot.commands:
+            ctx = SimpleNamespace(send=AsyncMock(), author=SimpleNamespace(name="player"), command=command)
+            error = commands.MissingRequiredArgument(SimpleNamespace(name="item"))
+            await bot.get_cog("ErrorHandler").on_command_error(ctx, error)
+            assert f"`!{command.name}" in ctx.send.await_args.args[0]
 
         autocomplete = slash_commands["commandhelp"].options[0].autocomplete
         assert "work thief" in autocomplete(SimpleNamespace(value="/work thief"))

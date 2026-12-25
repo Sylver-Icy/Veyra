@@ -2,6 +2,7 @@ import discord
 from discord.ext import commands
 import logging
 from utils.embeds.animalraceembed import race_cooldown_embed
+from utils.embeds.help.helpembed import get_usage
 # import utils.custom_errors as err
 from utils.custom_errors import VeyraError, FullInventoryError, PartialInventoryError, DMsDisabledError
 
@@ -27,7 +28,7 @@ class ErrorHandler(commands.Cog):
             logger.warning("%s tried to use %s without permission.", ctx.author.name, ctx.command)
 
         elif isinstance(original, commands.MissingRequiredArgument):
-            await ctx.send("❗ You're missing an argument for this command.")
+            await ctx.send(f"❗ Use it like this: `{get_usage(ctx.command.name)}`")
             logger.warning("%s used %s missing required arguments.", ctx.author.name, ctx.command)
 
         elif isinstance(original, commands.BadArgument):

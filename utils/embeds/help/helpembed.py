@@ -23,97 +23,104 @@ def _command_data():
     return load_json(os.path.join(os.path.dirname(__file__), "helpdata", "commandsinfo.json"))
 
 
+def get_usage(command_name: str) -> str:
+    return _command_data()[_normalize_command_key(command_name)]["usage"]
+
+
 def get_all_commandhelp_options(query: str = "") -> list[str]:
     query = _normalize_command_key(query)
     return sorted(key for key in _command_data() if query in key)
 
 
-def _command_list(prefix: str, title: str, description: str) -> discord.Embed:
-    embed = discord.Embed(title=title, description=description, color=discord.Color.blurple())
-    sections = {}
-    for entry in _command_data().values():
-        # The three group overviews are searchable, but only subcommands are runnable.
-        if not entry["usage"].startswith(prefix) or entry["category"].startswith("Slash Group"):
-            continue
-        category = entry["category"].split(" • ")[-1]
-        sections.setdefault(category, []).append(f"`{entry['usage']}` — {entry['description']}")
-    for category, lines in sections.items():
-        embed.add_field(name=category, value="\n".join(lines), inline=False)
-    embed.set_footer(text="Try /commandhelp for examples or /details for a guide. [ ] means optional.")
-    return embed
+PINK = discord.Color.from_rgb(229, 138, 168)
+
+# every /help category and the commands in it, their short text comes from commandsinfo.json
+HELP_MENU = [
+    ("👋", "Getting started", "Join, quests and your profile",
+     ["helloveyra", "quest", "profile", "check", "tutorial", "invite", "introduction"]),
+    ("💼", "Jobs and gold", "Earn it, send it, flex it",
+     ["work", "check wallet", "transfer_gold", "leaderboard"]),
+    ("🛒", "Shop and market", "Buy, sell and trade",
+     ["shop", "buy", "sell", "loadmarketplace", "buy_from_marketplace", "create_listing", "delete_listing", "find_item"]),
+    ("🎒", "Items and crafting", "Loot, potions and upgrades",
+     ["check inventory", "info", "use", "open", "transfer_item", "smelt", "brew", "unlock", "upgrade"]),
+    ("⚔️", "Battle", "Fight players or the campaign",
+     ["battle", "open_to_battle", "campaign", "loadout"]),
+    ("🎲", "Casino and games", "Chips, races and Wordle",
+     ["casino", "buychips", "cashout", "gamble", "start_race", "bet", "play", "flipcoin", "solve_wordle", "wordle_hint"]),
+]
 
 
-def build_prefix_help_embed() -> discord.Embed:
-    return _command_list(
-        "!", "📘 Veyra • Prefix commands",
-        "New here? Say `!helloVeyra` and reply **Yes**. Hehe, I even got you a flower 🌸\n"
-        "Tap **/ Commands** below for jobs, battles and more.",
-    )
+def _command_label(bot, key: str) -> str:
+    usage = _command_data()[key]["usage"].split(" <")[0].split(" [")[0]
+    if usage.startswith("/"):
+        command = bot.get_application_command(usage[1:])
+        # makes the command tappable, groups like /work can't be
+        if isinstance(command, discord.SlashCommand) and command.qualified_id:
+            return command.mention
+    return f"`{usage}`"
 
 
-def build_slash_help_embed() -> discord.Embed:
-    return _command_list(
-        "/", "⚔️ Veyra • Slash commands",
-        "Start with `/check inventory` or try `/tutorial battle` for an optional practice fight.",
-    )
-
-
-class HelpView(discord.ui.View):
-    def __init__(self, user: discord.User):
-        super().__init__(timeout=300)  # 5 min timeout
+class HelpView(discord.ui.DesignerView):
+    def __init__(self, user: discord.User, bot):
+        super().__init__(timeout=300, disable_on_timeout=True)
         self.user = user
-        self.current_page = "prefix"
-        self.prefix_button.disabled = True
+        self.bot = bot
+        self.menu = discord.ui.Select(placeholder="What do you want to do?")
+        self.menu.callback = self.pick_category
+        self.show_home()
+
+    def _show(self, heading: str, lines: list[str], picked: int = -1):
+        options = [
+            discord.SelectOption(label=name, value=str(i), emoji=emoji, default=i == picked)
+            for i, (emoji, name, _, _) in enumerate(HELP_MENU)
+        ]
+        if picked >= 0:
+            options.insert(0, discord.SelectOption(label="Back to start", value="-1", emoji="🏠"))
+        self.menu.options = options
+
+        details, commandhelp = _command_label(self.bot, "details"), _command_label(self.bot, "commandhelp")
+        self.clear_items()
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay(heading),
+            discord.ui.Separator(),
+            discord.ui.TextDisplay("\n".join(lines)),
+            discord.ui.Separator(),
+            discord.ui.TextDisplay(f"-# Need more detail? Use {details} for guides or {commandhelp} for one command."),
+            discord.ui.ActionRow(self.menu),
+            color=PINK,
+        ))
+
+    def show_home(self):
+        self._show(
+            "## Veyra\nNew here? Use `!helloVeyra` to get started.",
+            [f"**{emoji} {name}**\n-# {about}" for emoji, name, about, _ in HELP_MENU],
+        )
+
+    def show_category(self, index: int):
+        emoji, name, about, keys = HELP_MENU[index]
+        self._show(
+            f"## {emoji} {name}\n{about}",
+            [f"{_command_label(self.bot, key)} - {_command_data()[key]['description']}" for key in keys],
+            picked=index,
+        )
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.user.id:
             await interaction.response.send_message(
-                "❌ Only the person who used this command can use these buttons.", ephemeral=True
+                "❌ Only the person who used this command can use this menu.", ephemeral=True
             )
             return False
         return True
 
-    async def update_embed(self, interaction: discord.Interaction):
-        if self.current_page == "prefix":
-            embed = build_prefix_help_embed()
-
+    async def pick_category(self, interaction: discord.Interaction):
+        index = int(self.menu.values[0])
+        if index < 0:
+            self.show_home()
         else:
-            embed = build_slash_help_embed()
+            self.show_category(index)
+        await interaction.response.edit_message(view=self)
 
-        # Update button states
-        for child in self.children:
-            if isinstance(child, discord.ui.Button):
-                if child.custom_id == "prefix":
-                    child.disabled = self.current_page == "prefix"
-                elif child.custom_id == "slash":
-                    child.disabled = self.current_page == "slash"
-
-        await interaction.response.edit_message(embed=embed, view=self)
-
-    @discord.ui.button(label="Prefix Commands", style=discord.ButtonStyle.blurple, custom_id="prefix")
-    async def prefix_button(self, button: discord.ui.Button, interaction: discord.Interaction):
-        self.current_page = "prefix"
-        await self.update_embed(interaction)
-
-    @discord.ui.button(label="/ Commands", style=discord.ButtonStyle.green, custom_id="slash")
-    async def slash_button(self, button: discord.ui.Button, interaction: discord.Interaction):
-        self.current_page = "slash"
-        await self.update_embed(interaction)
-
-    async def on_timeout(self):
-        # Disable all buttons after timeout
-        for child in self.children:
-            if isinstance(child, discord.ui.Button):
-                child.disabled = True
-        try:
-            await self.message.edit(view=self)
-        except Exception:
-            pass
-
-def get_help_embed(user: discord.User):
-    view = HelpView(user=user)
-    embed = build_prefix_help_embed()
-    return embed, view
 
 def get_command_info_embed(command_name: str):
 
