@@ -68,18 +68,18 @@ class Guess:
             give_item(user_id, 176, 1, True)
             return "1X Wooden Box"
         elif stage == 2:
-            give_item(user_id, 177, 1)
+            give_item(user_id, 177, 1, True)
             return "1X Stone Box"
         elif stage == 3:
-            give_item(user_id, 177, 3)
+            give_item(user_id, 177, 3, True)
             return "3X Stone Box"
         elif stage == 4:
-            give_item(user_id, 178, 1)
-            give_item(user_id, 176, 1)
+            give_item(user_id, 178, 1, True)
+            give_item(user_id, 176, 1, True)
             return "1X Iron Box and 1X Wooden Box"
         else:
-            give_item(user_id, 179, 1)
-            give_item(user_id, 177, 1)
+            give_item(user_id, 179, 1, True)
+            give_item(user_id, 177, 1, True)
             return "1X Platinum Box and 1X Stone Box"
 
     @staticmethod
@@ -191,6 +191,12 @@ class Guess:
                 stage += 1
 
             reward = Guess.calculate_and_distribute_reward(loss_round, ctx.author.id)
+            # Mark as played for today
+            with Session() as session:
+                daily = session.get(Daily, ctx.author.id)
+                if daily:
+                    daily.last_number_game = datetime.utcnow()
+                    session.commit()
             await ctx.send(f"Well and with that, game over. You get:\n{reward}")
 
             if loss_round == 5:
@@ -207,13 +213,6 @@ class Guess:
                 event_data,
                 keep_recent=5,
             )
-
-            # Mark as played for today
-            with Session() as session:
-                daily = session.get(Daily, ctx.author.id)
-                if daily:
-                    daily.last_number_game = datetime.utcnow()
-                    session.commit()
         except asyncio.TimeoutError:
             await ctx.send("I'm not gonna be waiting forever for your guess. Arghhh")
         finally:

@@ -76,7 +76,7 @@ def play_casino_game(user_id: int, game_id: str, bet: int, choice: str) -> dict:
 
                 # GAMBLER'S FATE reduces loss once, then expires
                 if active_effect == "GAMBLER'S FATE":
-                    reduced_loss = int(loss * 0.9)
+                    reduced_loss = max(1, int(loss * 0.9))  # always loses at least 1 chip
                     remove_chips(user_id, reduced_loss, session)
                     expire_user_effect(session, user_id, "GAMBLER'S FATE")
                     session.commit()

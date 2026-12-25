@@ -207,16 +207,17 @@ async def distribute_rewards(ctx, winning_animal):
         reset_bets()
         return
 
+    # clears bets before paying so they can't pay again next race
+    winning_bets = dict(bets[winning_animal])
+    reset_bets()
+
     users_payout = {}
     # Calculate payout proportionally based on bet amount
-    for winner, bet_amount in bets[winning_animal].items():
+    for winner, bet_amount in winning_bets.items():
         payout = int(effective_prize_pool * (bet_amount / total_winning_animal_bets))
         add_gold(winner, payout)
         inc_races_won(winner)
         users_payout[winner] = (int(bet_amount), payout)
-
-    # Reset bets after payout
-    reset_bets()
 
     # Compose and send results message
     lines = [f"🏆 **Race Results - {winning_animal.capitalize()} Wins!** 🏆\n"]

@@ -14,7 +14,7 @@
         },
         {
           "name": "Key rules",
-          "value": "One bet per player per race. Enter a positive whole number of gold. I take the gold when you enter, and you can’t switch animals or cancel.",
+          "value": "One bet per player per race. The minimum bet is 10 gold. I take the gold when you enter, and you can’t switch animals or cancel.",
           "inline": false
         }
       ]

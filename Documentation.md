@@ -329,7 +329,7 @@ Start with `!play`. Reply in the same channel within 30 seconds. Each of four st
 
 ### Animal races
 
-`/start_race` opens a three-minute betting window with a 15-minute start cooldown per guild. Pick rabbit, turtle or fox, for example `!bet fox 20`. One entry per player costs gold immediately. Animals move 1–4 tiles every four seconds until one reaches tile 30. Winners share 90% of the pool in proportion to their winning stakes. Individual payouts round down. The running race and entries are held in memory, so avoid restarting during a race.
+`/start_race` opens a three-minute betting window with a 15-minute start cooldown per guild. Pick rabbit, turtle or fox, for example `!bet fox 20`. One entry per player costs at least 10 gold immediately. Animals move 1–4 tiles every four seconds until one reaches tile 30. Winners share 90% of the pool in proportion to their winning stakes. Individual payouts round down. The running race and entries are held in memory, so avoid restarting during a race.
 
 ### Casino
 

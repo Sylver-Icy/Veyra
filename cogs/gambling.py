@@ -150,9 +150,9 @@ class Gambling(commands.Cog):
             await ctx.send("Please enter a valid number for your bet.")
             return
 
-        # Validate bet amount is positive
-        if bet <= 0:
-            await ctx.send("Invalid bet amount.")
+        # stops prizes from rounding down to 0
+        if bet < 10:
+            await ctx.send("Minimum bet is 10 gold.")
             return
 
         # Check if betting phase is active
