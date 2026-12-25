@@ -1,193 +1,176 @@
 {
   "title": "⚔️ Battle System Guide",
   "color": "purple",
-  "footer": "Veyra • Battles Help • Tip: Use /details loadout for gear info",
+  "footer": "Veyra • /details loadout for weapons and spells",
   "pages": [
     {
-      "title": "⚔️ Battles Overview",
-      "description": "Veyra battles are a **turn-based mind game**. Every round, both players choose an action (called a **stance**) and the system resolves the outcome based on speed, prediction, and your loadout.\n\nThere are two ways to battle:\n• **PvP**: challenge another player for gold\n• **Campaign (PvE)**: fight Veyra herself for progression using `/campaign`\n\nThis guide teaches everything you need to win.",
+      "title": "⚔️ Pick your fight",
+      "description": "New here? Say `!helloVeyra` to register. Try `/tutorial battle` for five practice rounds with me. It’s optional and replayable. Wander off for two minutes and we start over. Hehe.",
       "fields": [
         {
-          "name": "Main Commands",
-          "value": "• `/battle <target> <bet>` - Challenge a specific player (PvP)\n• `/open_to_battle` - Queue for free PvP matchmaking\n• `/campaign [delay]` - Solo campaign battles (PvE)\n• `/loadout` - Open loadout UI (weapon + spell selectors)\n\nMore info:\n• `/details loadout`",
+          "name": "🤺 Fight another player",
+          "value": "• `/battle @opponent 11` challenges them for 11 gold each.\n• `/open_to_battle` queues you for a free match. Both modes count toward PvP wins and quests.",
           "inline": false
         },
         {
-          "name": "Core Idea",
-          "value": "Battles aren’t about spamming attack. They’re about:\n✅ predicting opponent stance\n✅ managing HP + Mana\n✅ timing Block/Counter\n✅ using your spell at the right moment",
+          "name": "🏆 Fight through the campaign",
+          "value": "`/campaign` starts your current stage. You face me on stages 1–10, then Bardok on 11–15. Win to earn the stage reward and move on. Lose? Try that stage again.",
+          "inline": false
+        },
+        {
+          "name": "🧰 Pick your gear",
+          "value": "Use `/loadout` to equip one weapon and one spell. You start with a Training Blade and no spell. I lend you a Fireball for the tutorial. You didn’t think I’d let you keep it, did you?",
           "inline": false
         }
       ]
     },
     {
-      "title": "📊 Core Stats (What matters)",
-      "description": "Every fighter has a stat sheet. Your **weapon modifies** these values.\n\nBase stats (before weapon bonuses):\n• **HP**: 40\n• **Attack**: 5\n• **Defense**: 10\n• **Speed**: 10\n• **Mana**: 10\n\nExtra mechanic:\n• **Frost**: starts at 0 and builds up from certain weapons/spells.",
+      "title": "🤺 Challenges and payouts",
+      "description": "You have **60 seconds** to accept a challenge. Only the challenged player can answer. Reject it or let it expire and both wallets stay put.",
       "fields": [
         {
-          "name": "HP",
-          "value": "Your health. **0 HP = defeat.**\nSome effects block healing, so don’t rely on Recover/Heal forever.",
+          "name": "💰 Direct challenge • /battle",
+          "value": "Choose a positive whole-gold bet. When your opponent accepts, you both need enough gold and a free spot to fight. Both stakes come out together when the duel starts.",
           "inline": false
         },
         {
-          "name": "Speed",
-          "value": "Speed affects:\n• who goes first\n• how reliable Block is\n• some penalties/rewards during stance clashes",
+          "name": "🏆 What the winner gets",
+          "value": "The winner gets **90% of the combined pot, rounded down**. Bet 11 gold each and the payout is 19 gold, a net gain of 8. A double KO costs both players their stakes.",
           "inline": false
         },
         {
-          "name": "Mana",
-          "value": "Used for casting spells.\nRun out of mana = you can’t Cast, and some matchups become unwinnable.",
+          "name": "⚔️ Free match • /open_to_battle",
+          "value": "If you’re waiting in the queue, I’ll try to DM you when someone matches. Follow the channel link to accept. No gold changes hands, even on a double KO.",
           "inline": false
         }
       ]
     },
     {
-      "title": "🧍 Stances (Your 5 actions)",
-      "description": "Every round you choose exactly **one** stance. Each stance is strong into some stances and weak into others.\n\nMastering the stance mindgame is what separates winners from… spectators.",
+      "title": "📊 Stats and timers",
+      "description": "Before weapon bonuses you have **40 HP, 5 Attack, 10 Defense, 10 Speed and 10 Mana**. Frost starts at 0. If you finish the round at 0 HP or below, you’re down.",
+      "fields": [
+        {
+          "name": "⏳ Pick one move in 50 seconds",
+          "value": "Your first valid move locks in. If you run out of time, you default to Attack and lose **25 HP** after the moves resolve. Yes, even if you were winning.",
+          "inline": false
+        },
+        {
+          "name": "⚡ Speed",
+          "value": "Faster fighters strike first when both attack. Speed also decides spell clashes and helps you block.",
+          "inline": false
+        },
+        {
+          "name": "🔮 Mana",
+          "value": "Your spell costs mana. Check `/details loadout` for its cost before you press Cast. If you have no spell equipped, you can still choose another move before the timer ends.",
+          "inline": false
+        }
+      ]
+    },
+    {
+      "title": "🧍 Your five moves",
+      "description": "Try to read the other fighter. If you hit Attack every round, I’ll probably notice.",
       "fields": [
         {
           "name": "⚔️ Attack",
-          "value": "Deal damage based on your Attack stat.\n❌ Can get blocked/countered.",
+          "value": "Deals damage based on Attack and enemy Defense. Interrupts Recover. Watch out for Block and Counter.",
           "inline": false
         },
         {
           "name": "🛡️ Block",
-          "value": "Reduce incoming damage by **70%**.\n✅ On success, you gain defense.\n❌ Can fail if you’re too slow (Speed matters).\n⚠️ If both players Block, both lose **7 HP**.",
+          "value": "A successful block cuts incoming Attack damage by **70%** and grants **12–20 Defense**. If you’re slower, the failure chance is 15% plus one percentage point per point of Speed difference. Elephant Hammer always fully blocks an Attack.",
           "inline": false
         },
         {
           "name": "🔁 Counter",
-          "value": "Predictive stance. If opponent Attacks, reflect **50%** of their damage back.\n✅ Destroys aggressive players.\n❌ If opponent doesn’t Attack, you get punished (speed/defense penalties).",
+          "value": "Against Attack, take no damage and reflect **half** the hit, rounded down. You’re vulnerable to other moves.",
           "inline": false
         },
         {
           "name": "💧 Recover",
-          "value": "Regenerate **HP or Mana** (alternates).\n✅ Best used when opponent is defensive.\n❌ Can be interrupted by Attack.",
+          "value": "Works against Block or Counter. Starts with **7–10 HP** and alternates with **3–5 Mana**. An interrupting Attack still switches what you’ll recover next.",
           "inline": false
         },
         {
           "name": "🔮 Cast",
-          "value": "Use your equipped spell (costs Mana).\n✅ Spells can swing fights instantly.\n⚠️ Faster caster wins when both cast.",
+          "value": "Your spell takes priority over the four other moves. If your spell tries to fire without enough mana, it fails and costs you **15 HP**.",
           "inline": false
         }
       ]
     },
     {
-      "title": "🧠 Stance Matchups (How rounds resolve)",
-      "description": "Here’s the simplified matchup logic (most important interactions).\n\n**Attack vs Attack:** both deal damage (faster goes first)\n**Attack vs Recover:** recover gets interrupted\n**Attack vs Block:** block reduces damage\n**Attack vs Counter:** counter reflects damage\n\n**Block vs Block:** both lose 7 HP\n**Counter vs Counter:** both lose 10 defense\n\n**Cast** beats all actions.\n\nIf you want a rule of thumb:\n• Attack beats Recover\n• Block beats Attack\n• Counter beats Attack\n• Cast beats all (if you can pay mana)",
+      "title": "🧠 What if we pick the same move?",
+      "description": "Predictable? Me? You’re the one who just pressed Block twice.",
       "fields": [
         {
-          "name": "Speed Priority",
-          "value": "When outcomes depend on timing (Attack order / Cast vs Cast / block defensive checks), **higher Speed wins**.",
+          "name": "⚔️ Both Attack",
+          "value": "The faster fighter can finish the slower one before they hit back. At equal Speed, both land their attacks.",
           "inline": false
         },
         {
-          "name": "Punishment Examples",
-          "value": "Some wrong guesses cause penalties. Examples:\n• Block vs Counter: speed penalties\n• Counter vs Block: speed penalties\n• Recover vs Counter: penalty to the wrong counter\n\nMoral: guessing wrong hurts.",
+          "name": "🛡️ Both Block",
+          "value": "Both lose **7 HP**. If you Block into Counter instead, the blocker loses 2 HP and the countering fighter loses 4 Speed.",
+          "inline": false
+        },
+        {
+          "name": "🔁 Both Counter",
+          "value": "Each fighter loses **10 Defense**. Anyone below 10 Defense loses **5 HP** instead.",
+          "inline": false
+        },
+        {
+          "name": "💧 Both Recover",
+          "value": "Neither recovers anything.",
+          "inline": false
+        },
+        {
+          "name": "🔮 Both Cast",
+          "value": "The faster fighter tries to cast. If it works, the other loses **5 Mana**. Equal Speed cancels both spells and drains **5 Mana each**.",
           "inline": false
         }
       ]
     },
     {
-      "title": "🌑 Status Effects (And how to play around them)",
-      "description": "Status effects are timed or stacking mechanics that persist across rounds. They’re usually applied by **spells** or certain **weapons**.",
+      "title": "🌑 Effects to watch",
+      "description": "Effects tick at the end of the round, including the round you cast. With Eternal Tome, a successful cast extends your active timed effects by three rounds.",
       "fields": [
         {
-          "name": "Nightfall (5 rounds)",
-          "value": "Each round: **a random stat is reduced by 2**.\nThis can ruin Speed-based plans, so don’t get greedy.",
+          "name": "Nightfall • 5 rounds",
+          "value": "Each tick picks one positive stat and takes up to 3 HP, 1 Attack, 1 Speed, 2 Mana or 5 Defense.",
           "inline": false
         },
         {
-          "name": "Large Heal (4 rounds)",
-          "value": "Each round: **heal 4 HP**.\nStrong sustain tool, especially if you can force opponent defensive.",
+          "name": "Erdtree Blessing • 4 rounds",
+          "value": "Large Heal restores **4 HP** each tick unless Dark Blade has disabled healing.",
           "inline": false
         },
         {
-          "name": "Frostbite (stacking)",
-          "value": "Builds Frost stacks. At **10 stacks**, target takes **50% of their current HP** as damage.\nThis is why Frost builds are terrifying.",
+          "name": "Frost",
+          "value": "At **10 or more Frost**, lose half your current HP, rounded down, and reset to 0 Frost. Below 10, one stack melts each round. Count those stacks before you get cocky.",
           "inline": false
         },
         {
-          "name": "Veil of Darkness (4 rounds)",
-          "value": "Incoming **Attack damage reduced by 60%**.\nThis punishes pure Attack spammers hard.",
+          "name": "Veil of Darkness • 4 rounds",
+          "value": "Reduces direct, unblocked Attack damage by **60%**. Spells still hurt.",
           "inline": false
         }
       ]
     },
     {
-      "title": "⏱️ Turn Timer + Penalties",
-      "description": "Nyx battles don’t wait forever. Each player must pick a stance within the timer.",
+      "title": "🏆 Campaign tips",
+      "description": "Need more time to read the results? Set `/campaign delay` to **3–30 seconds**. The default is 12. Your move timer stays at 50 seconds.",
       "fields": [
         {
-          "name": "Round Timer",
-          "value": "You have **50 seconds** to choose your action each round.",
+          "name": "📜 Stage 10",
+          "value": "Beat me and you get **Veyra’s Grimoire**. Every successful cast gives you 4 Mana and costs 5 HP.",
           "inline": false
         },
         {
-          "name": "Timeout Penalty",
-          "value": "If you fail to choose in time:\n• you take **-25 HP**\n• your action defaults to **Attack**\n\nSo yes, you can lose because you went AFK.",
+          "name": "🪓 Stages 13–15",
+          "value": "• **13** — Repeat a move and Bardok gains 20 Attack.\n• **14** — Lava burns you for 3 HP each round.\n• **15** — Freezing wind adds 1 Frost each round.",
           "inline": false
         },
         {
-          "name": "Winning Tip",
-          "value": "If your opponent is low and slow, pressuring them makes timeouts more likely.\n(They’ll call it \"unfair\". It isn’t.)",
-          "inline": false
-        }
-      ]
-    },
-    {
-      "title": "🤺 PvP Battles (How betting works)",
-      "description": "PvP is a 1v1 battle. Challenge directly with `/battle` to wager gold, or queue with `/open_to_battle` for a free match.\n\nDirect challenge flow (`/battle`):\n1) Challenger uses `/battle @opponent <bet>`\n2) Bet is deducted instantly\n3) Opponent accepts/declines\n4) If accepted, opponent bet is deducted\n5) Battle begins\n6) Winner earns the pot minus fee",
-      "fields": [
-        {
-          "name": "Payout",
-          "value": "Winner gets **90%** of the total pot.\nVeyra takes **10%** fee.",
-          "inline": false
-        },
-        {
-          "name": "Etiquette (optional)",
-          "value": "Bet what you can afford.\nIf you lose, don’t cry in chat like it’s a war crime.",
-          "inline": false
-        }
-      ]
-    },
-    {
-      "title": "🧰 Loadouts (Weapons + Spells)",
-      "description": "Your loadout matters a lot. A good loadout makes your strategy easier; a bad loadout makes it painful.\n\nOpen your loadout UI with:\n`/loadout`\n\nFor the FULL gear breakdown, use:\n`/details loadout`",
-      "fields": [
-        {
-          "name": "Weapons (Overview)",
-          "value": "• **Training Blade** - strong basic scaling (+1 Attack on hit)\n• **Moon Slasher** - Frost builder (+4 Frost on hit)\n• **Dark Blade** - disables healing for both players\n• **Elephant Hammer** - tank tool (full block, high defense)\n• **Eternal Tome** - longer status duration (+3 rounds)\n• **Veyra’s Grimoire** ⭐ - spell-synergy (casting gives +Mana but costs HP)\n\n⭐ Exclusive unlock exists via campaign progression.",
-          "inline": false
-        },
-        {
-          "name": "Spells (Overview)",
-          "value": "• **Fireball** (15 mana) - 16 damage\n• **Nightfall** (9 mana) - applies Nightfall\n• **Heavyshot** (16 mana) - sets opponent HP equal to your HP\n• **Erdtree Blessing** (14 mana) - Large Heal\n• **Frostbite** (6 mana) - +5 Frost, -1 Speed\n• **Veil of Darkness** ⭐ (10 mana) - 60% attack dmg reduction\n• **Earthquake** (13 mana) - 5 damage, defense reset, -3 speed\n\n⭐ Exclusive unlock exists via campaign progression.",
-          "inline": false
-        }
-      ]
-    },
-    {
-      "title": "🏆 How to Actually Win",
-      "description": "If you want to be dangerous (and not just noisy), follow these principles:",
-      "fields": [
-        {
-          "name": "1) Stop spamming Attack",
-          "value": "Good players punish patterns. Mix in Block/Counter/Cast to stay unpredictable.",
-          "inline": false
-        },
-        {
-          "name": "2) Track their mana",
-          "value": "If they’re low mana, their strongest option (Cast) disappears. That’s when you pressure.",
-          "inline": false
-        },
-        {
-          "name": "3) Use Recover like a chess move",
-          "value": "Recover isn’t a panic button. Use it when you expect defense or when you’ve forced their hand.",
-          "inline": false
-        },
-        {
-          "name": "4) Build toward a win condition",
-          "value": "Examples:\n• Frost stacks → burst at 10\n• Nightfall → stat collapse\n• Heavyshot timing → swing HP state\n\nRandom moves lose to real plans.",
+          "name": "🏅 Stage 15",
+          "value": "Beat Bardok to finish the campaign and earn **Bardok’s Claymore**. Both campaign weapons stay bound to your account.",
           "inline": false
         }
       ]

@@ -32,6 +32,7 @@ from domain.guild.commands_policies import non_spam_command
 
 
 from utils.embeds.help.helpembed import (
+    DETAILS_MAP,
     get_command_info_embed,
     get_all_commandhelp_options,
     get_help_embed,
@@ -47,11 +48,7 @@ TUTORIAL_STARTERS = {TutorialType.BATTLE: start_tutorial_battle}
 
 
 def _commandhelp_autocomplete(ctx: discord.AutocompleteContext):
-    query = (ctx.value or "").lower().strip()
-    options = get_all_commandhelp_options()
-    if query:
-        options = [opt for opt in options if query in opt.lower()]
-    return options[:25]
+    return get_all_commandhelp_options(ctx.value)[:25]
 
 
 class Profile(commands.Cog):
@@ -151,7 +148,7 @@ class Profile(commands.Cog):
     async def help(self, ctx):
         """Show help embed + interactive view."""
         embed, view = get_help_embed(ctx.author)
-        await ctx.respond(embed=embed, view=view)
+        view.message = await ctx.respond(embed=embed, view=view)
 
     @commands.slash_command(description="Get detailed help for a specific command.")
     @commands.cooldown(1, 5, commands.BucketType.user)
@@ -160,7 +157,7 @@ class Profile(commands.Cog):
         "command_name",
         description="Choose a command",
         required=True,
-        autocomplete=discord.utils.basic_autocomplete(_commandhelp_autocomplete),
+        autocomplete=_commandhelp_autocomplete,
     )
     async def commandhelp(self, ctx: discord.ApplicationContext, command_name: str):
         """Slash helper for command documentation."""
@@ -172,19 +169,7 @@ class Profile(commands.Cog):
         "topic",
         description="Choose a help topic",
         required=True,
-        choices=[
-            "Battle",
-            "Quests",
-            "Jobs",
-            "Loadout",
-            "Race",
-            "Smelting",
-            "Inventory",
-            "Gambling",
-            "Loan",
-            "Alchemy",
-            "Potions"
-        ]
+        choices=[topic.title() for topic in DETAILS_MAP],
     )
     async def details(self, ctx: discord.ApplicationContext, topic: str):
         """Show feature docs pages for a topic."""

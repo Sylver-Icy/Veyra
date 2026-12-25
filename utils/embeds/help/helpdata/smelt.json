@@ -5,7 +5,7 @@
   "pages": [
     {
       "title": "🔥 Smelting Basics",
-      "description": "Smelting converts **Ore → Bars** using **Coal** as fuel.\n\nCommand:\n• `/smelt <bar_name> <amount>`\nExample:\n• `/smelt iron 5`",
+      "description": "Each bar takes **5 matching ore** plus coal. Use `/smelt <bar_name> <amount>` and enter the number of **bars** you want.\n\nAt smelter level 2, `/smelt iron 5` uses 25 Iron Ore and 20 Coal.",
       "fields": [
         {
           "name": "Valid Bar Names",
@@ -16,7 +16,7 @@
     },
     {
       "title": "🧱 Smelter Level Rules",
-      "description": "Your **Smelter level** decides what you can smelt + coal cost.",
+      "description": "Use `!unlock smelter` to get started. Check `/check smelter` for your level and `!upgrade smelter` to improve it.",
       "fields": [
         {
           "name": "Bars Unlocked",
@@ -38,16 +38,16 @@
     },
     {
       "title": "📦 Getting Ores + Selling Bars",
-      "description": "Smelting is great for profit and crafting.\n\nOres come mainly from **Miner jobs**.",
+      "description": "Mine the ore, smelt your bars, then keep them for recipes or sell them for gold.",
       "fields": [
         {
-          "name": "How to Get Ores",
-          "value": "Use **Miner jobs** to obtain ores.\nMore info:\n• `/details jobs`",
+          "name": "Getting materials",
+          "value": "`/work miner` can give you coal or ore. See `/details Jobs` for the odds.",
           "inline": false
         },
         {
-          "name": "Selling Bars Anytime",
-          "value": "Bars can always be sold to Veyra:\n• `!sell <barname> <amount>`\n\nPrices:\n• Copper Bar = **50G**\n• Iron Bar = **150G**\n• Silver Bar = **450G**",
+          "name": "Selling bars anytime",
+          "value": "Sell bars directly, even when they’re missing from `/shop`. Try `!sell iron bar 2` for 300G.\n\n• Copper Bar — **50G** each\n• Iron Bar — **150G** each\n• Silver Bar — **450G** each",
           "inline": false
         }
       ]

@@ -7,7 +7,8 @@ suggestions for mistyped item names, and logging of important actions.
 
 Commands:
 - /transfer_item: Transfer items from the command invoker to another user or the bot.
-- !checkinventory: Display the inventory of the command invoker.
+- /find_item: Look for item sources for 25G.
+- !use: Use an inventory item.
 - !info: Get detailed information about a specified item.
 """
 
@@ -48,7 +49,7 @@ class Inventory(commands.Cog):
         self.bot = bot
 
 
-    @commands.slash_command(description = "Tranfer any item from your inventory to another user")
+    @commands.slash_command(description = "Send a tradable item to another player or gift it to Veyra.")
     async def transfer_item(self, ctx, target: discord.Member, item_name: str, amount: int):
         """
         Transfer your items to another user or the bot.
@@ -117,7 +118,7 @@ class Inventory(commands.Cog):
             try:
                 result = transfer_item_service(ctx.author.id, target.id, item_id, amount)
                 if result == "full_inventory":
-                    await ctx.respond("Reciever has no space to recieve this")
+                    await ctx.respond("Their inventory is full, bruh.")
                     return
                 if result == "account_bound":
                     await ctx.respond("That shard is account-bound and cannot be transferred.")
@@ -144,7 +145,7 @@ class Inventory(commands.Cog):
                 await ctx.respond(str(e))
 
 
-    @commands.slash_command(description="Find where any item can be obtained currently for only 25G")
+    @commands.slash_command(description="Search the shop, marketplace and player inventories for 25G, even if no results turn up.")
     async def find_item(self, ctx, item_name: str):
         """
         Find possible sources of an item (shop, marketplace, or players).

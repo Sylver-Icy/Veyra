@@ -59,7 +59,7 @@ class Exp(commands.Cog):
     async def check_energy(self, ctx: discord.ApplicationContext):
         user = JobsClass(ctx.author.id)
         energy = user.check_energy()
-        await ctx.respond(f"You current have {energy} energy...")
+        await ctx.respond(f"You currently have {energy} energy...")
 
     @check.command(name="inventory", description="Check your inventory")
     @discord.option(

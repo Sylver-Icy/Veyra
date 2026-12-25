@@ -114,7 +114,7 @@ class PvEBattleRoundView(View):
         self.moves[self.veyra_id] = veyra_move
 
         await interaction.response.send_message(
-            f"Locked **{move}** ✅\nVeyra prepares her move...",
+            f"Locked **{move}** ✅\nYour opponent has locked in too.",
             ephemeral=True
         )
 

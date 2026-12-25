@@ -19,7 +19,7 @@ def shop_embed(shop_items: list) -> discord.Embed:
         )
 
     embed.set_author(name="Shop refreshes every 24 hours")
-    embed.set_footer(text="**How to buy** -> !buy <item_name> <amount>  e.g.  !buy sword 4")
+    embed.set_footer(text="Buy with !buy <item name> [quantity]  •  Example  !buy Scraps 4")
     embed.set_image(url="https://cdn.discordapp.com/attachments/1275870091002777643/1438383438406090782/image.png")
     return embed
 
@@ -38,7 +38,7 @@ def buyback_shop_embed(shop_items: list) -> discord.Embed:
             inline=False
         )
     embed.set_author(name="Shop refreshes every 24 hours")
-    embed.set_footer(text="How to sell -> !sell <item_name> <amount>  e.g.  !sell sword 4")
+    embed.set_footer(text="Sell with !sell <item name> <quantity>  •  Example  !sell Scraps 4")
     return embed
 
 

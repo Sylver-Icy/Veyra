@@ -2651,13 +2651,14 @@ def test_referral_migration_catches_up_existing_qualified_referrals(database, mo
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     with sessions.begin() as session:
         session.add_all([
-            User(user_id=91001, user_name="Inviter", joined=now, wallet=Wallet(gold=50, chip=10)),
+            User(user_id=91001, user_name="Inviter", joined=now),
             User(user_id=92001, user_name="Skipped level 5", joined=now, exp=2100, level=8),
             User(user_id=92002, user_name="Below level 5", joined=now, exp=599, level=4),
             User(user_id=92003, user_name="Registered before invite", joined=now, exp=2100, level=8),
             User(user_id=92004, user_name="Already qualified", joined=now, exp=600, level=5),
         ])
         session.flush()
+        session.execute(Wallet.__table__.insert().values(user_id=91001, gold=50, chip=10))
         session.execute(text("""
             INSERT INTO invites (inviter_id, invited_id, created_at, rewarded)
             VALUES (91001, :invited_id, :created_at, :rewarded)
@@ -3297,8 +3298,10 @@ def test_weekly_leaderboard_migration_preserves_stats_and_skips_the_cutover_week
     with sessions.begin() as session:
         session.add(User(
             user_id=91001, user_name="Existing Leader", joined=datetime(2040, 1, 1),
-            wallet=Wallet(gold=500), user_stats=UserStats(weekly_rank1_count=7),
+            user_stats=UserStats(weekly_rank1_count=7),
         ))
+        session.flush()
+        session.execute(Wallet.__table__.insert().values(user_id=91001, gold=500, chip=0))
 
     migrate.upgrade_database(engine)
     assert values(engine, "SELECT version_num FROM alembic_version") == [APP_REVISION]
@@ -3322,6 +3325,142 @@ def test_weekly_leaderboard_migration_preserves_stats_and_skips_the_cutover_week
     assert not leaderboard_services.record_weekly_leaderboard()
     assert leaderboard_services.list_pending_leaderboard_weeks() == []
     assert values(engine, "SELECT weekly_rank1_count FROM user_stats") == [7]
+
+
+@pytest.fixture
+def robbery(database, monkeypatch):
+    from models.users_model import User, UserEffects, UserQuest, Wallet
+
+    engine, _ = database
+    migrate.upgrade_database(engine)
+    sessions = sessionmaker(bind=engine)
+    isolate_service_imports(monkeypatch)
+    from services import jobs_services as jobs
+
+    monkeypatch.setattr(jobs, "Session", sessions)
+    roll = SimpleNamespace(random=lambda: 0.1, uniform=lambda *_: 0.08)
+    monkeypatch.setattr(jobs, "random", roll)
+    now = datetime.utcnow()
+    with sessions.begin() as session:
+        for uid, amount in [(101, 100), (102, 100), (103, 1_000)]:
+            session.add(User(
+                user_id=uid, user_name=str(uid), joined=now, energy=150, wallet=Wallet(gold=amount),
+                quests=[UserQuest(user_id=uid, quest_id="hard_worker", target=5,
+                                  expires_at=now + timedelta(days=1))],
+            ))
+
+    def attempt(uid=101, target=103):
+        return jobs.JobsClass(uid).thief(SimpleNamespace(id=target))
+
+    def effect(name="LUCK OF THE ABYSS", expiry=now + timedelta(hours=24)):
+        with sessions.begin() as session:
+            session.add(UserEffects(user_id=101, effect_name=name, strain=32, expire_at=expiry))
+
+    return SimpleNamespace(
+        engine=engine, sessions=sessions, jobs=jobs, roll=roll, attempt=attempt, effect=effect,
+        wallets=lambda: values(engine, "SELECT gold FROM wallet ORDER BY user_id"),
+        energy=lambda: values(engine, "SELECT energy FROM users ORDER BY user_id"),
+        progress=lambda: values(engine, "SELECT progress FROM quests ORDER BY user_id"),
+        shields=lambda: values(engine, "SELECT user_id FROM wallet WHERE robbery_shield_until > now()"),
+        active=lambda: values(engine, "SELECT effect_name FROM user_effects WHERE expire_at > now() AT TIME ZONE 'UTC'"),
+    )
+
+
+@pytest.mark.parametrize("wealth,credit,loss", [(100, 8, 1), (1_099, 87, 10), (99_999, 300, 999),
+                                               (100_000, 300, 1_000), (1_000_000, 300, 1_000)])
+def test_thief_commits_separate_reward_and_victim_loss(robbery, wealth, credit, loss):
+    with robbery.engine.begin() as conn:
+        conn.execute(text("UPDATE wallet SET gold = :gold WHERE user_id = 103"), {"gold": wealth})
+    response = robbery.attempt()
+    assert str(credit) in response and f"**{loss}G**" in response
+    assert robbery.wallets() == [100 + credit, 100, wealth - loss]
+    assert robbery.energy() == [81, 150, 150]
+    assert robbery.progress() == [1, 0, 0]
+    assert robbery.shields() == [103]
+
+
+def test_thief_shield_serializes_robbers_and_survives_restart(robbery, monkeypatch):
+    _, blocked = run_contending_operations(
+        robbery.engine, robbery.sessions, robbery.attempt, lambda: robbery.attempt(102), locked_table="wallet",
+    )
+    assert "security for another" in blocked
+    monkeypatch.setattr(robbery.jobs, "Session", sessionmaker(bind=robbery.engine))
+    assert "security for another" in robbery.attempt(102)
+    assert robbery.wallets() == [180, 100, 990]
+    assert robbery.energy() == [81, 150, 150]
+    assert robbery.progress() == [1, 0, 0]
+    with robbery.engine.begin() as conn:
+        assert conn.scalar(text("SELECT robbery_shield_until BETWEEN now() + interval '359 minutes' "
+                                "AND now() + interval '6 hours' FROM wallet WHERE user_id = 103"))
+        conn.execute(text("UPDATE wallet SET robbery_shield_until = now() - interval '1 second' WHERE user_id = 103"))
+    robbery.attempt(102)
+    assert robbery.wallets() == [180, 179, 981]
+
+
+def test_thief_luck_i_is_spent_once_across_concurrent_rolls(robbery):
+    robbery.effect()
+    robbery.roll.random = lambda: 0.8
+    with robbery.engine.begin() as conn:
+        conn.execute(text("UPDATE wallet SET gold = 20000 WHERE user_id = 103"))
+    run_contending_operations(
+        robbery.engine, robbery.sessions, robbery.attempt, lambda: robbery.attempt(target=102), locked_table="wallet",
+    )
+    assert robbery.wallets() == [570, 100, 19800]
+    assert robbery.energy() == [12, 150, 150]
+    assert robbery.active() == []
+    assert robbery.progress() == [1, 0, 0]
+    assert robbery.shields() == [103]
+
+
+@pytest.mark.parametrize("name,roll", [("LUCK OF THE ABYSS", 0.95), ("GAMBLER'S FATE", 0.8)])
+def test_thief_fine_and_independent_potions(robbery, name, roll):
+    robbery.effect(name)
+    robbery.roll.random = lambda: roll
+    assert "30G" in robbery.attempt()
+    assert robbery.wallets() == [70, 100, 1000]
+    assert robbery.energy() == [81, 150, 150]
+    assert robbery.shields() == []
+    assert robbery.progress() == [0, 0, 0]
+    assert robbery.active() == ([] if name == "LUCK OF THE ABYSS" else [name])
+
+
+def test_thief_rejections_and_broke_target_preserve_luck(robbery):
+    robbery.effect()
+    with robbery.engine.begin() as conn:
+        conn.execute(text("UPDATE wallet SET gold = 29 WHERE user_id = 101"))
+    assert "30G" in robbery.attempt()
+    with robbery.engine.begin() as conn:
+        conn.execute(text("UPDATE wallet SET gold = 30 WHERE user_id = 101"))
+        conn.execute(text("UPDATE users SET energy = 68 WHERE user_id = 101"))
+    robbery.attempt()
+    assert robbery.energy()[0] == 68
+    with robbery.engine.begin() as conn:
+        conn.execute(text("UPDATE users SET energy = 69 WHERE user_id = 101"))
+        conn.execute(text("UPDATE wallet SET gold = 99 WHERE user_id = 103"))
+    assert "broke" in robbery.attempt()
+    assert robbery.energy()[0] == 0
+    assert robbery.wallets() == [30, 100, 99]
+    assert robbery.shields() == []
+    assert robbery.active() == ["LUCK OF THE ABYSS"]
+
+
+@pytest.mark.parametrize("roll", [0.1, 0.99])
+def test_thief_rollback_restores_wallets_energy_effect_shield_and_quests(robbery, roll):
+    robbery.effect()
+    robbery.roll.random = lambda: roll
+
+    @event.listens_for(robbery.sessions, "before_commit", once=True)
+    def fail_commit(session):
+        session.flush()
+        raise RuntimeError("abort robbery")
+
+    with pytest.raises(RuntimeError, match="abort robbery"):
+        robbery.attempt()
+    assert robbery.wallets() == [100, 100, 1000]
+    assert robbery.energy() == [150, 150, 150]
+    assert robbery.shields() == []
+    assert robbery.progress() == [0, 0, 0]
+    assert robbery.active() == ["LUCK OF THE ABYSS"]
 
 
 @pytest.fixture

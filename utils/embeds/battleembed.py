@@ -39,6 +39,14 @@ class BattleRequestView(View):
         await self._answer(interaction, False)
 
 
+def _wager_summary(bet: int) -> str:
+    if not bet:
+        return "⚔️ **Free match** • No gold changes hands."
+    # Match SettlementService.resolve_pvp, including whole-gold rounding.
+    payout = int((bet * 2) * 0.9)
+    return f"💰 **Bet per player** • {bet} gold\n🏆 **Winner payout after fees** • {payout} gold"
+
+
 async def send_battle_challenge(ctx, challenger_id: int, target_id: int, bet_amount: int):
     """
     Sends a 1v1 battle request embed with accept/reject buttons using Pycord.
@@ -50,8 +58,7 @@ async def send_battle_challenge(ctx, challenger_id: int, target_id: int, bet_amo
         title="⚔️ 1v1 Battle Challenge",
         description=(
             f"*Warrior* {target.name}, **{challenger.name}** has challenged you to a duel!\n\n"
-            f"💰 **Bet:** {bet_amount}\n"
-            f"🏆 **Winner Reward:** {bet_amount * 2}\n\n"
+            f"{_wager_summary(bet_amount)}\n\n"
             f"Do you accept this challenge?"
         ),
         color=discord.Color.blurple()
@@ -78,9 +85,8 @@ def build_match_found_embed(opponent_name: str, bet_amount: int, channel_id: int
     title = "⚔️ Match Found!"
     desc = (
         f"You were matched with **<@{opponent_name}>**.\n"
-        f"💰 **Bet:** {bet_amount}\n"
-        f"📍 **Channel:** <#{channel_id}>\n\n"
-        "Accept the battle before it expires. ⏳"
+        f"{_wager_summary(bet_amount)}\n\n"
+        f"📍 Head to <#{channel_id}> and press **Accept** within 60 seconds. ⏳"
     )
 
     embed = discord.Embed(
@@ -101,7 +107,7 @@ def build_removed_from_queue_embed(reason: str) -> discord.Embed:
         description=desc,
         color=discord.Color.red()
     )
-    embed.set_footer(text="Use /open_to_battle to Queue again.")
+    embed.set_footer(text="Use /open_to_battle to queue again.")
     return embed
 
 
@@ -135,7 +141,7 @@ def build_round_embed(
 
 def _move_line(user_name: str, move: str | None, timed_out: bool) -> str:
     if timed_out:
-        return f"⌛ **{user_name}** hesitated too long! **-25 HP** penalty."
+        return f"⌛ **{user_name}** ran out of time! Auto-Attack and **-25 HP**."
     if move is None:
         return f"… **{user_name}** stands uncertain."
     emoji = MOVE_EMOJI.get(move, "❔")
@@ -169,16 +175,15 @@ def build_result_embed(
         description=top + bot,
         color=discord.Color.purple()
     )
-    embed.set_footer(text="New round starting...")
+    embed.set_footer(text="Watch your HP and mana, warrior.")
     return embed
 
 def build_final_embed(winner_name: str | None, loser_name: str | None, bet: int, both_dead: bool = False) -> discord.Embed:
     if both_dead:
         title = "☠️ Double KO — No Survivors"
-        desc = (
-            "Both warriors fall in the same breath. The arena falls silent.\n\n"
-            "💸 **Payout:** No winner — the pot vanishes to the void."
-        )
+        desc = "Both warriors fall in the same breath. The arena falls silent."
+        if bet:
+            desc += "\n\n💸 No winner. Both stakes vanish into the void."
         color = discord.Color.dark_gray()
     elif winner_name is None:
         title = "⚠️ Duel Concluded"
@@ -188,9 +193,10 @@ def build_final_embed(winner_name: str | None, loser_name: str | None, bet: int,
         title = "🏆 VICTORY!"
         desc = (
             f"**{winner_name}** triumphs in a glorious 1v1!\n"
-            f"⚰️ **{loser_name}** falls where they stood.\n\n"
-            f"💰 **Reward:** `{(bet * 2) * 0.9}`"
+            f"⚰️ **{loser_name}** falls where they stood."
         )
+        if bet:
+            desc += f"\n\n{_wager_summary(bet)}"
         color = discord.Color.gold()
 
     embed = discord.Embed(title=title, description=desc, color=color)

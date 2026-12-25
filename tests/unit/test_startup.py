@@ -117,6 +117,72 @@ def test_cog_loading_controls_discord_login(
     assert startup.mock_calls == [call.migrate(engine), call.seed(engine)]
 
 
+def test_help_matches_the_registered_commands_and_topics(
+    startup_environment, startup_database_stub, monkeypatch,
+):
+    from utils.embeds.help import helpembed as help_ui
+
+    monkeypatch.setattr(commands.Bot, "run", Mock())
+
+    def assert_fits(embed):
+        assert len(embed) <= 6000
+        assert len(embed.fields) <= 25
+        assert len(embed.title or "") <= 256
+        assert len(embed.description or "") <= 4096
+        assert all(0 < len(field.name) <= 256 and 0 < len(field.value) <= 1024 for field in embed.fields)
+
+    async def run():
+        bot = run_path(str(ENTRY_POINT), run_name="__main__")["bot"]
+        player = SimpleNamespace(id=1)
+        prefix, view = help_ui.get_help_embed(player)
+        assert view.prefix_button.disabled
+        interaction = SimpleNamespace(user=player, response=SimpleNamespace(edit_message=AsyncMock()))
+        await view.slash_button.callback(interaction)
+        slash = interaction.response.edit_message.await_args.kwargs["embed"]
+        assert view.slash_button.disabled
+        assert_fits(prefix)
+        assert_fits(slash)
+
+        registered = {"!" + cmd.name for cmd in bot.commands}
+        slash_commands = {cmd.name: cmd for cmd in bot.pending_application_commands}
+        groups = set()
+        for name, cmd in slash_commands.items():
+            if isinstance(cmd, discord.SlashCommandGroup):
+                groups.add(name)
+                registered.update(f"/{name} {sub.name}" for sub in cmd.subcommands)
+            else:
+                registered.add("/" + name)
+        assert set(help_ui.get_all_commandhelp_options()) == groups | {
+            name[1:].lower() for name in registered
+        }
+        for name in registered:
+            card = help_ui.get_command_info_embed(name)
+            assert_fits(card)
+            usage = next(field.value for field in card.fields if field.name == "Usage")
+            assert usage.strip("`").split(" <")[0].split(" [")[0] == name
+            menu = prefix if name.startswith("!") else slash
+            assert any(usage in field.value for field in menu.fields), name
+
+        autocomplete = slash_commands["commandhelp"].options[0].autocomplete
+        assert "work thief" in autocomplete(SimpleNamespace(value="/work thief"))
+        assert "check wallet" in autocomplete(SimpleNamespace(value="wallet"))
+        assert len(autocomplete(SimpleNamespace(value=""))) <= 25
+        assert "helloveyra" in autocomplete(SimpleNamespace(value="!hello"))
+        topics = {choice.value.lower() for choice in slash_commands["details"].options[0].choices}
+        assert topics == set(help_ui.DETAILS_MAP)
+        assert "loan" not in topics
+        for topic in topics:
+            first, guide = help_ui.get_json_pages_embed(player, topic)
+            assert_fits(first)
+            assert guide.prev_button.disabled
+            for _ in guide.data["pages"][1:]:
+                await guide.next_button.callback(interaction)
+                assert_fits(interaction.response.edit_message.await_args.kwargs["embed"])
+            assert guide.next_button.disabled
+
+    asyncio.run(run())
+
+
 def test_new_players_get_registration_prompt_and_registered_players_can_play(
     startup_environment, startup_database_stub, monkeypatch,
 ):

@@ -1,15 +1,12 @@
 """economy.py
 
-Economy-related commands (leaderboard, starter loan, gold transfer).
+Economy-related commands (leaderboard and gold transfer).
 
 This cog is mostly a command layer:
 - Validates user input and business rules
 - Delegates data mutations to service functions
 
-Contains a small UI flow for starter loan terms:
-- /loan shows an embed with terms
-- user clicks "Accept Terms"
-- modal requires typing CONFIRM exactly
+The old loan UI is retained but its commands are disabled.
 """
 
 import logging
@@ -37,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 
 class Economy(commands.Cog):
-    """Economy commands: leaderboard, starter loan, transfer."""
+    """Leaderboard and gold transfers."""
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot

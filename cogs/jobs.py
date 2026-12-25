@@ -32,7 +32,7 @@ class Jobs(commands.Cog):
         result = worker.explorer()
         await ctx.respond(result)
 
-    @work.command(name="thief", description="Steal from someone")
+    @work.command(name="thief", description="Try a robbery for 69 energy. Bring 30G for the fine. Victims lose at most 1,000G.")
     async def work_thief(self, ctx: discord.ApplicationContext, target: discord.Member):
         worker = JobsClass(ctx.author.id)
         result = worker.thief(target)

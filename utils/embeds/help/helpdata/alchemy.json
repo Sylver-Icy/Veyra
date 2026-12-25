@@ -1,15 +1,15 @@
 {
   "title": "🔮 Alchemy System Guide",
   "color": "purple",
-  "footer": "Veyra • Alchemy Help • Tip: Use /details potions",
+  "footer": "Veyra • Alchemy • /details Potions has the recipes",
   "pages": [
     {
       "title": "🔮 Alchemy Overview",
-      "description": "Alchemy lets you brew potions that grant powerful status effects.\n\nPotions provide strong buffs but increase **Strain**, which raises the chance future potions fail.\n\nFor exact potion recipes and effects, use:\n`/details potions`",
+      "description": "Brew potions from items in your inventory. Check `/details Potions` for ingredients, stand tiers and what each one does.",
       "fields": [
         {
-          "name": "Core Idea",
-          "value": "• Brew potions using ingredients\n• Drink potions to gain effects\n• Manage Strain so your body doesn’t reject potions",
+          "name": "Before you drink that",
+          "value": "• Recovery I–II and Luck I–II give timed effects.\n• Recovery III and Luck III act immediately.\n• Love and Hatred are gifts. Save those for `/transfer_item`.",
           "inline": false
         }
       ]
@@ -19,24 +19,24 @@
       "description": "You must own a **Brewing Stand** to brew potions.\n\nYour Brewing Stand level limits what tier of potion you can craft.",
       "fields": [
         {
-          "name": "Stand Tiers",
-          "value": "Level 1 → Tier 1 potions\nLevel 2 → Tier 1-2 potions\nLevel 3 → Tier 1-3 potions",
+          "name": "Stand tiers",
+          "value": "Level 1 unlocks Tier 1, Level 2 adds Tier 2, and Level 3 unlocks every recipe. Check `/check brewing_stand` for your level.",
           "inline": false
         }
       ]
     },
     {
       "title": "🧪 Brewing Commands",
-      "description": "Use the brewing command:",
+      "description": "Got your ingredients? Let’s see what you can cook up.",
       "fields": [
         {
-          "name": "Brew Potion",
-          "value": "`/brew <potion name or id>`",
+          "name": "Brew one potion",
+          "value": "`/brew <potion_name>` accepts a name or ID. Try `/brew Potion Of Luck I` or `/brew 195`.",
           "inline": false
         },
         {
-          "name": "Unlock Brewing Stand",
-          "value": "`!unlock Brewing Stand`",
+          "name": "Get a stand",
+          "value": "`!unlock brewing stand` or `!upgrade brewing stand`. Type `yes` in the same channel within 15 seconds to confirm.",
           "inline": false
         },
         {
@@ -45,41 +45,41 @@
           "inline": false
         },
         {
-          "name": "Using your potions",
-          "value": "`!use <potion name>`\neg: !use Potion Of Faster Recovery I",
+          "name": "Use one potion",
+          "value": "`!use Potion Of Faster Recovery I`",
           "inline": false
         }
       ]
     },
     {
       "title": "✨ Effects System",
-      "description": "Potions apply status effects to you.",
+      "description": "Your current timed effect and strain status appear in `/check status`.",
       "fields": [
         {
-          "name": "Rules",
-          "value": "• Only one active effect at a time\n• New effect overwrites old effect\n• Effects may expire\n• Some effects are infinite",
+          "name": "One effect at a time",
+          "value": "A successful timed potion replaces the previous effect. Luck I and II each last up to 24 hours or until their trigger. Instant potions leave your timed effect alone.",
           "inline": false
         }
       ]
     },
     {
       "title": "☣️ Strain System",
-      "description": "Strain represents how poisoned your body is from potion usage.",
+      "description": "Strain is the chance your body rejects the next timed potion.",
       "fields": [
         {
-          "name": "How It Works",
-          "value": "• Strain range: 0 - 100\n• Strain value = % chance potion fails\n• At 100 strain → potion always fails\n• Strain slowly decreases over time",
+          "name": "How it works",
+          "value": "At 35 strain, a timed potion has a **35% chance** to fail. At 100 or above it always fails. A successful dose adds its listed strain. You lose 1 strain every 25 minutes while I’m running.",
           "inline": false
         }
       ]
     },
     {
       "title": "📌 Important Notes",
-      "description": "Things players should remember:",
+      "description": "Read this before you waste a perfectly good potion. 😭",
       "fields": [
         {
-          "name": "Notes",
-          "value": "• Failed strain roll wastes the potion\n• Expired effects automatically deactivate\n• Stronger potions usually add more strain",
+          "name": "What gets used up",
+          "value": "• A rejected potion is gone. Your current effect stays.\n• Recovery III and Luck III skip the strain roll and add no strain.\n• Luck III needs an Iron Box in your inventory **before** you use it.",
           "inline": false
         }
       ]

@@ -98,7 +98,7 @@ def repay_loan(user_id: int) -> str:
         ).scalar_one_or_none()
 
         if active_loan is None:
-            return "You have no loan you can take with `/loan`"
+            return "You have no active loan."
 
         try:
             remove_gold(user_id, 2000, session)
@@ -177,8 +177,7 @@ async def send_due_loan_reminders(bot) -> int:
                     "Your loan repayment is coming up.\n\n"
                     f"🧾 **Loan Pack:** `{loan_name}`\n"
                     f"🕒 **Time left:** <t:{due_unix}:R>\n\n"
-                    "If you default, your credit score gets cooked and Veyra never will lend "
-                    "you again 😇\n Pay now with `!repayloan`"
+                    "Loan commands are paused. Ask a server admin about this old loan."
                 ),
                 color=discord.Color.gold(),
                 timestamp=now,
@@ -188,7 +187,7 @@ async def send_due_loan_reminders(bot) -> int:
             embed.add_field(name="Due", value=f"<t:{due_unix}:f>", inline=True)
             embed.add_field(name="Time left", value=f"<t:{due_unix}:R>", inline=True)
 
-            embed.set_footer(text="Veyra Finance Dept. | Pay up before we get creative")
+            embed.set_footer(text="Veyra • Legacy loan")
 
             await user.send(embed=embed)
             sent += 1

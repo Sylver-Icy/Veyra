@@ -507,7 +507,7 @@ UPGRADE_DEFINITIONS = [
         "upgrade_name": "inventory",
         "level": 2,
         "cost": 400,
-        "effect_description": "Traveler Backpack (Lvl 2): Double the room, double the ambition. Slots: 30 (+10).",
+        "effect_description": "Traveler Backpack (Lvl 2): More room, more ambition. Slots: 30 (+10).",
     },
     {
         "upgrade_name": "inventory",
@@ -579,19 +579,19 @@ UPGRADE_DEFINITIONS = [
         "upgrade_name": "smelter",
         "level": 2,
         "cost": 650,
-        "effect_description": "Can smelt Copper using 4 Coal. The furnace wheezes a bit.",
+        "effect_description": "Can smelt Copper and Iron using 4 Coal per bar. The furnace wheezes a bit.",
     },
     {
         "upgrade_name": "smelter",
         "level": 3,
         "cost": 900,
-        "effect_description": "Smelts Iron with 4 Coal. Efficiency feels... adequate.",
+        "effect_description": "Still smelts Copper and Iron with 4 Coal per bar. Level 4 cuts that to 3.",
     },
     {
         "upgrade_name": "smelter",
         "level": 4,
         "cost": 1100,
-        "effect_description": "Smelts Iron with 3 Coal. Getting good at this.",
+        "effect_description": "Smelts Copper and Iron with 3 Coal per bar. Getting good at this.",
     },
     {
         "upgrade_name": "smelter",

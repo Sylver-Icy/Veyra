@@ -307,7 +307,7 @@ def sell_item(user_id: int, item_id: int, item_quantity: int) -> str:
 
     return (
         f"Great doing business with you! I transferred your {total_gold} {GOLD_EMOJI}.\n"
-        "You can check with `!checkwallet` :3"
+        "You can check with `/check wallet` :3"
     )
 
 CASINO_ROTATION = {

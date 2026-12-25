@@ -229,8 +229,8 @@ def _handle_block_counter(ctx: RoundContext) -> RoundResolution:
     ctx.player2.speed -= 4
     return RoundResolution(
         text=(
-            f"{ctx.player1.name} blocked while {ctx.player2.name} tried to counter. No damage dealt. "
-            "Stats debuffed -2hp for p1 and -4 speed for player 2"
+            f"{ctx.player1.name} blocked and lost 2 HP. "
+            f"{ctx.player2.name} tried to counter and lost 4 Speed."
         ),
         events=[CombatEvent("counter", "failed", {"p1_hp_loss": 2, "p2_speed_loss": 4})],
     )
@@ -242,8 +242,8 @@ def _handle_counter_block(ctx: RoundContext) -> RoundResolution:
     ctx.player2.hp -= 2
     return RoundResolution(
         text=(
-            f"{ctx.player1.name} tried to counter but {ctx.player2.name} blocked. No damage dealt. "
-            "Stats lowered for both party. Loosing 4 speed and 2 hp respectively"
+            f"{ctx.player1.name} tried to counter and lost 4 Speed. "
+            f"{ctx.player2.name} blocked and lost 2 HP."
         ),
         events=[CombatEvent("counter", "failed", {"p1_speed_loss": 4, "p2_hp_loss": 2})],
     )
@@ -251,18 +251,17 @@ def _handle_counter_block(ctx: RoundContext) -> RoundResolution:
 
 @register_handler(STANCE_COUNTER, STANCE_COUNTER)
 def _handle_counter_counter(ctx: RoundContext) -> RoundResolution:
-    if ctx.player1.defense >= 10:
-        ctx.player1.defense -= 10
-    else:
-        ctx.player1.hp -= 5
-
-    if ctx.player2.defense >= 10:
-        ctx.player2.defense -= 10
-    else:
-        ctx.player2.hp -= 5
+    penalties = []
+    for fighter in (ctx.player1, ctx.player2):
+        if fighter.defense >= 10:
+            fighter.defense -= 10
+            penalties.append(f"{fighter.name} lost 10 Defense.")
+        else:
+            fighter.hp -= 5
+            penalties.append(f"{fighter.name} lost 5 HP.")
 
     return RoundResolution(
-        text=f"Both {ctx.player1.name} and {ctx.player2.name} tried to counter. No damage dealt. - 10 defense for both",
+        text="Both tried to counter! " + " ".join(penalties),
         events=[CombatEvent("counter", "stalemate", {})],
     )
 

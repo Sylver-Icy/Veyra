@@ -20,7 +20,7 @@ class Gambling(commands.Cog):
 
     gamble = discord.SlashCommandGroup(
         "gamble",
-        "Play casino games"
+        "Play casino games with chips"
     )
 
     def __init__(self, bot):
@@ -39,7 +39,7 @@ class Gambling(commands.Cog):
     async def gamble_flipcoin(
         self,
         ctx: discord.ApplicationContext,
-        bet: discord.Option(int, "Amount of gold to bet", min_value=1, max_value=5000),
+        bet: discord.Option(int, "Number of chips to bet", min_value=1, max_value=5000),
         choice: discord.Option(str, "Pick heads or tails", choices=["Heads", "Tails"])
     ):
         data = play_casino_game(ctx.author.id, "flipcoin", bet, choice)
@@ -49,7 +49,7 @@ class Gambling(commands.Cog):
     async def gamble_roulette(
         self,
         ctx: discord.ApplicationContext,
-        bet: discord.Option(int, "Amount of gold to bet", min_value=10, max_value=2500),
+        bet: discord.Option(int, "Number of chips to bet", min_value=10, max_value=2500),
         number: discord.Option(int, "Choose a number (0–9)", min_value=0, max_value=9)
     ):
         data = play_casino_game(ctx.author.id, "roulette", bet, str(number))
@@ -59,16 +59,16 @@ class Gambling(commands.Cog):
     async def gamble_slots(
         self,
         ctx: discord.ApplicationContext,
-        bet: discord.Option(int, "Amount of gold to bet", min_value=10, max_value=2000)
+        bet: discord.Option(int, "Number of chips to bet", min_value=10, max_value=2000)
     ):
         data = play_casino_game(ctx.author.id, "slots", bet, "")
         await animate_casino_result(ctx.interaction, data)
 
-    @gamble.command(name="dungeon", description="Risk gold exploring a dungeon")
+    @gamble.command(name="dungeon", description="Risk chips exploring a dungeon")
     async def gamble_dungeon(
         self,
         ctx: discord.ApplicationContext,
-        bet: discord.Option(int, "Amount of gold to risk", min_value=10, max_value=3000),
+        bet: discord.Option(int, "Number of chips to risk", min_value=10, max_value=3000),
         area: discord.Option(str, "Choose a dungeon", choices=["Caves", "Tunnels", "Ruins", "Lair", "Abyss"])
     ):
         data = play_casino_game(ctx.author.id, "dungeon", bet, area)

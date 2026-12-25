@@ -121,6 +121,7 @@ class Wallet(Base):
     user_id = Column(BigInteger, ForeignKey('users.user_id', ondelete='CASCADE'), primary_key=True)
     gold = Column(Integer, default=0)
     chip = Column(Integer,default=0)
+    robbery_shield_until = Column(TIMESTAMP(timezone=True), nullable=True)
 
     user = relationship("User", back_populates="wallet")
 

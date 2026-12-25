@@ -113,7 +113,7 @@ def build_tutorial_final_embed() -> discord.Embed:
     )
     embed.add_field(
         name="Fight",
-        value="`/battle @user <bet>` - duel for gold\n`/open_to_battle` - queue up\n`/campaign` - solo fights",
+        value="`/battle @user <bet>` - duel for gold\n`/open_to_battle` - queue for free PvP\n`/campaign` - solo fights",
         inline=False,
     )
     embed.add_field(
@@ -128,7 +128,7 @@ def build_tutorial_final_embed() -> discord.Embed:
     )
     embed.add_field(
         name="Gamble",
-        value="`/casino` - buy/cashout chips\n`/gamble slots` - spin if your wallet can handle it",
+        value="`/casino` - buy/cashout chips\n`/gamble slots` - spin for chips",
         inline=False,
     )
     embed.add_field(
@@ -136,7 +136,7 @@ def build_tutorial_final_embed() -> discord.Embed:
         value="`/help` for commands\n`/details battle`, `/details loadout`, `/details gambling` for guides",
         inline=False,
     )
-    embed.set_footer(text="Veyra • Start with /campaign if you want to practice more or earn some gold before dueling others. or just jump into PvP with /battle @user")
+    embed.set_footer(text="Veyra • Try /campaign for gold or /open_to_battle for a free duel.")
     return embed
 
 

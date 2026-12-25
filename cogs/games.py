@@ -255,7 +255,7 @@ class Games(commands.Cog):
             pattern = locals().get(f"pattern{i}")
             if guess and pattern:
                 if len(guess) != 5 or len(pattern) != 5 or not all(c in "012" for c in pattern):
-                    await ctx.respond(f"Invalid input in guess{i} or pattern{i}. Make sure it's 5 letters and pattern uses only 0, 1, 2. \n0 for white, 1 for yellow, for green")
+                    await ctx.respond(f"Invalid input in guess{i} or pattern{i}. Make sure it's 5 letters and pattern uses only 0, 1, 2. \n0 for white, 1 for yellow, 2 for green")
                     return
                 history.append((guess.lower(), pattern))
 

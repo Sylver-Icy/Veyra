@@ -88,7 +88,7 @@ class Battle(commands.Cog):
         # Prevent starting a battle the user can't pay for.
         if bet > check_wallet(ctx.author.id):
             await ctx.respond(
-                "You don't have enough gold to initiate the challege. Try betting lower.",
+                "You don't have enough gold to initiate the challenge. Try betting lower.",
                 ephemeral=True,
             )
             return
@@ -118,7 +118,7 @@ class Battle(commands.Cog):
 
         await ctx.respond(embed=embed, view=view)
 
-    @commands.slash_command(description="Fight Veyra in campaign mode (PvE progression).")
+    @commands.slash_command(description="Fight Veyra and Bardok through the campaign.")
     async def campaign(
         self,
         ctx,
@@ -145,7 +145,7 @@ class Battle(commands.Cog):
         spell_name = level_data.get("spell", "Unknown")
         lore = level_data.get("lore", "")
 
-        # Stage 11 is treated as campaign completion.
+        # Stage 16 marks completion of the 15-stage campaign.
         if stage == 16:
             await ctx.respond(
                 "You have already completed the campaign. Well done, warrior!\n"

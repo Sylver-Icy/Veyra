@@ -37,7 +37,7 @@ class Fireball(Spell):
             return ok, msg
         dmg = 16
         target.hp -= dmg
-        return True, f"{caster.name} hurls a Fireball at {target.name} dealing 19 dmg"
+        return True, f"{caster.name} hurls a Fireball at {target.name} dealing {dmg} damage"
 
 class Nightfall(Spell):
     def __init__(self):

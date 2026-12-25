@@ -5,7 +5,7 @@ QUESTS = {
         "id": "battle_warrior",
         "type": "BATTLE_WIN",
         "name": "Seasoned Warrior",
-        "description": "Prove your mettle on the battlefield. Win 10 PvP or campaign battles within 24 hours to claim your reward.",
+        "description": "Prove your mettle on the battlefield. Win 7 PvP battles within 24 hours to claim your reward.",
         "target": 7,
         "filters": {},
         "reward": [
@@ -20,7 +20,7 @@ QUESTS = {
         "id": "battle_streak",
         "type": "BATTLE_WIN_STREAK",
         "name": "Unstoppable",
-        "description": "Go on a rampage! Win 5 battles in a row without a single loss. One defeat resets your progress.",
+        "description": "Go on a rampage! Win 5 PvP battles in a row without a single loss. One defeat resets your progress.",
         "target": 5,
         "filters": {},
         "reward": [
@@ -49,7 +49,7 @@ QUESTS = {
         "id": "market_merchant",
         "type": "ITEM_SELL",
         "name": "Market Merchant",
-        "description": "Set up shop and move some inventory. Have 7 of your marketplace listings purchased by other players within 24 hours.",
+        "description": "Set up shop and move some inventory. Sell 7 items to other players on the marketplace within 24 hours.",
         "target": 7,
         "filters": {},
         "reward": [
@@ -80,7 +80,7 @@ QUESTS = {
         "id": "pocket_change",
         "type": "GOLD_EARN",
         "name": "Pocket Change",
-        "description": "Scrape together 200 gold via any means — jobs, battles, marketplace sales, or even gambling. Every coin counts.",
+        "description": "Scrape together 200 gold via any means — jobs, battles or marketplace sales. Every coin counts.",
         "target": 200,
         "filters": {},
         "reward": [
@@ -140,7 +140,7 @@ QUESTS = {
         "id": "hard_worker",
         "type": "JOB_COMPLETE",
         "name": "Hard Worker",
-        "description": "Put in the hours! Complete 8 jobs of any kind — knight, digger, miner, explorer, or thief — within 15 hours.",
+        "description": "Put in the hours! Complete 5 jobs within 15 hours. A robbery only counts if you get away with it.",
         "target": 5,
         "filters": {},
         "reward": [
@@ -157,7 +157,7 @@ QUESTS = {
         "id": "first_blood",
         "type": "BATTLE_WIN",
         "name": "First Blood",
-        "description": "Step into the arena and score 3 victories",
+        "description": "Step into the arena and score 3 PvP victories.",
         "target": 3,
         "filters": {},
         "reward": [
@@ -189,7 +189,7 @@ QUESTS = {
         "id": "bargain_hunter",
         "type": "ITEM_BUY",
         "name": "Bargain Hunter",
-        "description": "Browse the marketplace and snag 3 deals from other players. Keep an eye out for underpriced gems!",
+        "description": "Browse the marketplace and buy 3 items from other players. Keep an eye out for underpriced gems!",
         "target": 3,
         "filters": {},
         "reward": [

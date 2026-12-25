@@ -5,7 +5,7 @@
   "pages": [
     {
       "title": "🏁 What is Animal Racing?",
-      "description": "Animal Racing is Veyra’s gambling mini-game where **three animals** race to the finish line and players **bet gold** to win more gold.\n\nCompetitors:\n🐇 **Rabbit** • 🐢 **Turtle** • 🦊 **Fox**\n\nIt’s RNG. There is no skill. The only strategy is pretending you’re not addicted.",
+      "description": "Rabbit 🐇, Turtle 🐢 and Fox 🦊 race to the finish. Pick one and stake **gold**. Save your chips for `/casino`.",
       "fields": [
         {
           "name": "Quick Commands",
@@ -13,40 +13,40 @@
           "inline": false
         },
         {
-          "name": "Key Rules",
-          "value": "• **1 bet per user per race**\n• Gold is deducted instantly\n• Bets lock when betting phase ends",
+          "name": "Key rules",
+          "value": "One bet per player per race. Enter a positive whole number of gold. I take the gold when you enter, and you can’t switch animals or cancel.",
           "inline": false
         }
       ]
     },
     {
       "title": "🕒 Starting a Race + Betting",
-      "description": "A race begins when someone uses `/start_race`.\n\nThis triggers a **3-minute betting phase** where anyone can place a bet.",
+      "description": "When someone starts a race, registered players have **3 minutes** to enter.",
       "fields": [
         {
           "name": "Start Race",
-          "value": "Use: `/start_race`\n\n• Betting phase lasts **3 minutes**\n• After it ends, the race starts automatically",
+          "value": "Run `/start_race`. The animals take off automatically when bets close.",
           "inline": false
         },
         {
           "name": "Place Bet",
-          "value": "Use: `!bet <rabbit|turtle|fox> <amount>`\n\nExamples:\n`!bet turtle 150`\n`!bet fox 999`",
+          "value": "Try `!bet turtle 150` to put 150 gold on Turtle.",
           "inline": false
         },
         {
-          "name": "Betting Protocol",
-          "value": "• Only these animals: `rabbit`, `turtle`, `fox`\n• Changing/canceling a bet is **not allowed**\n• Insufficient gold = bet fails",
+          "name": "Before you enter",
+          "value": "Pick `rabbit`, `turtle` or `fox`. Check `/check wallet` for your gold first. Once I accept your bet, it’s locked in.",
           "inline": false
         }
       ]
     },
     {
       "title": "🏎️ Race Mechanics",
-      "description": "Once betting locks, the race begins and updates live via embed.\n\n**Track:** 30 tiles\n**Movement:** each tick, every animal moves **randomly 1–4 tiles**\n**Update speed:** ~every few seconds (embed refresh)",
+      "description": "Once bets close, the track updates about every 4 seconds. The animals move **1–4 tiles** each in a random order.",
       "fields": [
         {
-          "name": "How Winner is Determined",
-          "value": "• First animal to cross tile 30 wins\n• In rare ties, the first animal registered as crossing is the winner",
+          "name": "Picking the winner",
+          "value": "The first animal to reach or pass tile **30** wins. That ends the race, even if someone else hasn’t moved yet.",
           "inline": false
         },
         {
@@ -61,23 +61,23 @@
       "description": "When the race ends, winnings are distributed to everyone who bet on the winning animal.",
       "fields": [
         {
-          "name": "Payout Formula",
-          "value": "Winners split **90%** of the pool proportionally:\n\n`payout = (your_bet / total_bets_on_winner) × (total_pool × 0.9)`\n\nVeyra keeps **10%** as a system fee (capitalism moment).",
+          "name": "Payout",
+          "value": "Winners split **90%** of the total pool in proportion to their bets. I round the pool down before splitting it. Each payout rounds down to whole gold.\n\nIf you bet 10G of the 40G on Fox and the whole pool is 100G, a Fox win pays you **22G** including your stake.",
           "inline": false
         },
         {
-          "name": "Edge Cases",
-          "value": "• If nobody bet on the winner → **no payouts**\n• If no bets were placed → race still runs, but no rewards\n• After race → bet data resets automatically",
+          "name": "No winning bets?",
+          "value": "The race still runs. If nobody backed the winner, nobody gets paid.",
           "inline": false
         },
         {
           "name": "Cooldown",
-          "value": "• **15 minutes** cooldown between races per guild",
+          "value": "Each server can start a race once every **15 minutes**.",
           "inline": false
         },
         {
-          "name": "Tips",
-          "value": "• All animals are statistically equal.\n• Don’t chase losses.\n• If you’re down bad, go do `/work` instead of speedrunning bankruptcy.",
+          "name": "Watch the pool",
+          "value": "If everyone picks the same animal, even a winning bet can lose you gold. Your rabbit can win and your wallet can still cry.",
           "inline": false
         }
       ]

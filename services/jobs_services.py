@@ -1,23 +1,22 @@
 import asyncio
 import random
 import discord
-import time
-from datetime import timezone
+from contextlib import nullcontext
+from datetime import timedelta, timezone
 
 from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from database.sessionmaker import Session
 
-from models.users_model import EnergyRecoveryState, User, UserEffects
+from models.users_model import EnergyRecoveryState, User, UserEffects, Wallet
 from models.inventory_model import Items
 
-from services.economy_services import add_gold, check_wallet, remove_gold
+from services.economy_services import add_gold, remove_gold
 from services.inventory_services import give_item
-from services.users_services import is_user
 from services.response_services import create_response
 from services.notif_services import send_notification
-from services.alchemy_services import get_active_user_effect, expire_user_effect
+from domain.alchemy.potion_recipes import POTION_RECIPES
 from services.quest_services import update_quest_progress
 
 from domain.battle.gear_shards import shard_item_ids
@@ -29,9 +28,9 @@ ENERGY_TICK_MINUTES = 6
 ENERGY_RECOVERY_AMOUNTS = {"ENERGY REGEN ELITE": 2, "ENERGY REGEN DEMON": 5}
 
 
-# Global in-memory robbery shield tracker
-# {user_id: shield_until_timestamp}
-robbery_shields = {}
+THIEF_LUCK_EFFECT = POTION_RECIPES["Potion Of Luck I"]["effect"]
+THIEF_FINE = 30
+VICTIM_LOSS_CAP = 1_000
 
 class JobsClass:
     def __init__(self, user_id):
@@ -53,15 +52,15 @@ class JobsClass:
                 update(User).where(User.user_id == self.user_id).values(energy=User.energy + energy_gain)
             )
 
-    def consume_energy(self, energy_cost: int):
+    def consume_energy(self, energy_cost: int, *, session=None):
         """
         Consume a specified amount of energy from the user if enough energy is available.
 
         :param energy_cost: The amount of energy to consume.
         :return: True if energy was successfully consumed, False otherwise.
         """
-        with Session.begin() as session:
-            spent = session.scalar(
+        with (Session.begin() if session is None else nullcontext(session)) as db:
+            spent = db.scalar(
                 update(User)
                 .where(User.user_id == self.user_id, User.energy >= energy_cost)
                 .values(energy=User.energy - energy_cost)
@@ -90,7 +89,7 @@ class JobsClass:
         """
         Perform the 'knight' job, consuming energy and awarding gold if successful.
 
-        :param energy_cost: Energy cost to perform the job. Default is 80.
+        :param energy_cost: Energy cost to perform the job. Default is 55.
         :return: A message indicating the result of the job.
         """
         eligible = self.consume_energy(energy_cost)
@@ -192,7 +191,7 @@ class JobsClass:
         """
         Perform the 'miner' job, consuming energy and awarding a random ore or gold reward.
 
-        :param energy_cost: Energy cost to perform the job. Default is 50.
+        :param energy_cost: Energy cost to perform the job. Default is 70.
         :return: A message indicating the reward received.
         """
         eligible = self.consume_energy(energy_cost)
@@ -284,75 +283,58 @@ class JobsClass:
 
         target_id = target.id
 
-        if not is_user(target_id):
-            return "They are not resident of Natlade"
-
         if target_id == self.user_id:
             return "Why do you wanna waste energy? try go robbing someone else"
 
-        shield_until = robbery_shields.get(target_id)
-        current_time = time.time()
+        with Session.begin() as session:
+            # Lock in a stable order, including when two players target each other.
+            wallets = {w.user_id: w for w in session.scalars(
+                select(Wallet)
+                .where(Wallet.user_id.in_((self.user_id, target_id)))
+                .order_by(Wallet.user_id)
+                .with_for_update()
+            )}
+            if target_id not in wallets:
+                return "They are not resident of Natlade"
 
-        if shield_until and current_time < shield_until:
-            remaining = int(shield_until - current_time)
+            victim = wallets[target_id]
+            now = session.scalar(select(func.clock_timestamp()))
+            if victim.robbery_shield_until and victim.robbery_shield_until > now:
+                remaining = int((victim.robbery_shield_until - now).total_seconds())
+                return (
+                    "This person was recently robbed. Their house has security for another "
+                    f"{remaining // 3600}h {remaining % 3600 // 60}m. Not the best time to try."
+                )
 
-            hours = remaining // 3600
-            minutes = (remaining % 3600) // 60
+            if wallets[self.user_id].gold < THIEF_FINE:
+                return f"Bruh, who's paying the fine if you get caught? Bring at least {THIEF_FINE}G."
+            if not self.consume_energy(energy_cost, session=session):
+                return create_response("tired", 1)
 
-            return (
-                f"This person was recently robbed. Their house has security for another "
-                f"{hours}h {minutes}m. Not the best time to try."
-            )
+            wealth = victim.gold
+            if wealth < 100:
+                return f"<@{target_id}> was broke. You wasted your effort for nothing."
 
-        if not self.consume_energy(energy_cost):
-            response = create_response("tired", 1)
-            return response
+            # Effects use naive UTC timestamps. Consume Luck I only on an actual roll.
+            luck = session.get(UserEffects, (self.user_id, THIEF_LUCK_EFFECT), with_for_update=True)
+            utc_now = now.astimezone(timezone.utc).replace(tzinfo=None)
+            boosted = luck is not None and (luck.expire_at is None or luck.expire_at > utc_now)
+            if boosted:
+                luck.expire_at = utc_now
 
-        target_wealth = check_wallet(target_id)
+            if random.random() >= (0.9 if boosted else 0.5):
+                remove_gold(self.user_id, THIEF_FINE, session)
+                return create_response("thief", 2, target=target_id, gold=0)
 
-        if target_wealth < 100:
-            return f"@<{target_id}> was broke. You wasted your effort for nothing."
-
-        with Session() as session:
-            # Check luck effect
-            effect = get_active_user_effect(session, self.user_id)
-
-            # Base success chance and cap
-            success_chance = 0.5
-            max_steal_cap = 300
-
-            # Gamblers Fate effect
-            if effect == "GAMBLERS FATE":
-                success_chance = 0.9
-                max_steal_cap = 500
-                expire_user_effect(session, self.user_id, "GAMBLERS FATE")
-
-            if random.random() > success_chance:
-                # Failed robbery -> lose 30G fine
-                remove_gold(self.user_id, 30, session)
-                response = create_response("thief", 2, target=target_id, gold=0)
-                return response
-
-            # Calculate steal amount (5-10% capped at max_steal_cap)
-            steal_percent = random.uniform(0.05, 0.10)
-            stolen = int(min(target_wealth * steal_percent, max_steal_cap))
-
-            # Victim loses 1% of wealth (no cap)
-            victim_loss = int(target_wealth * 0.01)
-
-            if stolen <= 0:
-                return f"@<{target_id}> was too broke to steal anything meaningful."
-
+            stolen = min(int(wealth * random.uniform(0.05, 0.10)), 500 if boosted else 300)
+            victim_loss = min(wealth // 100, VICTIM_LOSS_CAP)
             add_gold(self.user_id, stolen, session)
             remove_gold(target_id, victim_loss, session)
-
-            # Apply 6 hour shield
-            robbery_shields[target_id] = current_time + (6 * 60 * 60)
-
-            update_quest_progress(self.user_id, "JOB_COMPLETE", 1)
-            response = create_response("thief", 1, target=target_id, gold=stolen)
-
-            return response
+            victim.robbery_shield_until = now + timedelta(hours=6)
+            update_quest_progress(self.user_id, "JOB_COMPLETE", 1, session=session)
+            return create_response("thief", 1, target=target_id, gold=stolen) + (
+                f"\n<@{target_id}> lost **{victim_loss}G**. Their house has security for **6 hours**."
+            )
 
     def explorer(self, energy_cost=20):
         "Explore around and find random item"

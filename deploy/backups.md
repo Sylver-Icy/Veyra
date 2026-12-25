@@ -1,5 +1,7 @@
 # Veyra database operations
 
+[Project setup](../README.md) · [Startup sequence](../Documentation.md#startup) · [Manual backup](#manual-backup) · [Restore drill](#restore-to-a-separate-database)
+
 ## Startup and upgrades
 
 Create an empty PostgreSQL database once. Install the Python requirements and PostgreSQL client tools, then set `DB_URL` and `DISCORD_TOKEN` in the bot's environment or its private `veyra.env`. Use a `pg_dump` and `pg_restore` client version that supports the PostgreSQL server version.
@@ -58,7 +60,7 @@ The timer runs daily at 03:00 UTC and catches up after downtime. Each run create
 
 ## Manual backup
 
-Run from the project root with the same settings loaded for the intended database and crypt remote.
+Run from the project root with the virtual environment active. The CLI reads `DB_URL` from the process environment or `veyra.env`. The systemd service loads `/etc/veyra/backup.env` separately. For a manual upload, set `VEYRA_BACKUP_REMOTE` to your crypt remote and point `RCLONE_CONFIG` at the same config used by the timer. A local-only backup needs no rclone configuration.
 
 ```bash
 python -m database.backup backup
@@ -68,6 +70,8 @@ python -m database.backup backup --local-only
 The first command creates and verifies an encrypted remote copy. The second creates a local archive, for example immediately before an update. Both print the local archive path and keep manual archives outside daily retention. To copy a pre-migration archive off-host manually, use `rclone copyto` with the crypt destination. [PostgreSQL custom archives](https://www.postgresql.org/docs/17/app-pgdump.html)
 
 ## Restore to a separate database
+
+Run a restore drill before launch and after changing the backup setup. Archive verification reads every entry through `pg_restore` without executing the SQL. A restore drill checks that PostgreSQL can actually recreate the schema and data.
 
 Use a trusted archive. If recovering from Drive, first download it through the same crypt configuration. Work in a private local directory so the decrypted archive is protected.
 
@@ -82,7 +86,7 @@ The command verifies the archive and creates a new database with a generated `ve
 
 ## Disposable verification
 
-The integration tests start their own PostgreSQL cluster on a private Unix socket and create their own databases. Set `VEYRA_TEST_PG_BIN` to the directory containing `initdb`, `pg_ctl`, `pg_dump`, and `pg_restore`. The encrypted upload test uses a local rclone crypt remote when rclone is on PATH.
+The integration tests start their own PostgreSQL cluster on a private Unix socket and create their own databases. Run as a non-root user so `initdb` can start. Set `VEYRA_TEST_PG_BIN` to the directory containing `initdb`, `pg_ctl`, `pg_dump`, and `pg_restore`. The encrypted upload test uses a local rclone crypt remote when rclone is on PATH.
 
 ```bash
 VEYRA_TEST_PG_BIN=/path/to/postgresql/bin python -m pytest tests/integration/test_database_operations.py

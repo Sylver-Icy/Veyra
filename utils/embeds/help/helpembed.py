@@ -1,5 +1,4 @@
 import discord
-from discord.ext import commands
 
 import os, json
 
@@ -20,132 +19,51 @@ def _normalize_command_key(command_name: str) -> str:
     return " ".join(key.split())
 
 
-def get_all_commandhelp_options() -> list[str]:
-    help_data = load_json(os.path.join(os.path.dirname(__file__), "helpdata", "commandsinfo.json"))
-    return sorted(help_data.keys())
+def _command_data():
+    return load_json(os.path.join(os.path.dirname(__file__), "helpdata", "commandsinfo.json"))
+
+
+def get_all_commandhelp_options(query: str = "") -> list[str]:
+    query = _normalize_command_key(query)
+    return sorted(key for key in _command_data() if query in key)
+
+
+def _command_list(prefix: str, title: str, description: str) -> discord.Embed:
+    embed = discord.Embed(title=title, description=description, color=discord.Color.blurple())
+    sections = {}
+    for entry in _command_data().values():
+        # The three group overviews are searchable, but only subcommands are runnable.
+        if not entry["usage"].startswith(prefix) or entry["category"].startswith("Slash Group"):
+            continue
+        category = entry["category"].split(" • ")[-1]
+        sections.setdefault(category, []).append(f"`{entry['usage']}` — {entry['description']}")
+    for category, lines in sections.items():
+        embed.add_field(name=category, value="\n".join(lines), inline=False)
+    embed.set_footer(text="Try /commandhelp for examples or /details for a guide. [ ] means optional.")
+    return embed
 
 
 def build_prefix_help_embed() -> discord.Embed:
-    embed = discord.Embed(
-        title="📘 Veyra Prefix Commands",
-        description="Use `!` commands for quick actions.",
-        color=discord.Color.blurple()
+    return _command_list(
+        "!", "📘 Veyra • Prefix commands",
+        "New here? Say `!helloVeyra` and reply **Yes**. Hehe, I even got you a flower 🌸\n"
+        "Tap **/ Commands** below for jobs, battles and more.",
     )
-
-    embed.add_field(
-        name="🎮 Games",
-        value="`!ping` - Bot latency check\n"
-              "`!flipcoin` - Flip a coin\n"
-              "`!play` - Number guessing game\n"
-              "`!solve_wordle` - Start Wordle solver session",
-        inline=False
-    )
-    embed.add_field(
-        name="🎒 Inventory & Loot",
-        value="`!info <item_name>` - Item info\n"
-              "`!use <item_name>` - Use an item\n"
-              "`!open <lootbox_name>` - Open a lootbox",
-        inline=False
-    )
-    embed.add_field(
-        name="🛒 Economy & Shop",
-        value="`!buy <item_name> [amount]` - Buy from shop\n"
-              "`!sell <item> <amount>` - Sell to buyback\n"
-              "`!buychips <pack_id>` - Convert gold to chips\n"
-              "`!cashout <pack_id>` - Convert chips to gold\n"
-              "`!repayloan` - Repay active loan",
-        inline=False
-    )
-    embed.add_field(
-        name="🛠️ Progression",
-        value="`!unlock <building_name>` - Unlock machine/building\n"
-              "`!upgrade <building_name>` - Upgrade building\n"
-              "`!bet <animal> <amount>` - Bet in active race",
-        inline=False
-    )
-    embed.add_field(
-        name="🙋 Help & Profile",
-        value="`!helloVeyra` - Become friends with Veyra or check your friendship\n"
-              "`/commandhelp <command_name>` - Command docs",
-        inline=False
-    )
-    embed.set_footer(text="Tip: Use /help and switch to / Commands for slash commands.")
-    return embed
 
 
 def build_slash_help_embed() -> discord.Embed:
-    embed = discord.Embed(
-        title="✨ Veyra Slash Commands",
-        description="Use `/` commands for full features and interactive UIs.",
-        color=discord.Color.green()
+    return _command_list(
+        "/", "⚔️ Veyra • Slash commands",
+        "Start with `/check inventory` or try `/tutorial battle` for an optional practice fight.",
     )
 
-    embed.add_field(
-        name="⚔️ Battle",
-        value="`/battle <target> <bet>` - PvP battle\n"
-              "`/tutorial battle` - Optional starter duel with Veyra\n"
-              "`/campaign [delay]` - PvE campaign fight\n"
-              "`/loadout` - Set weapon + spell\n"
-              "`/open_to_battle <min_bet> <max_bet>` - Join auto-match queue",
-        inline=False
-    )
-    embed.add_field(
-        name="🧪 Crafting",
-        value="`/smelt <bar_name> <amount>` - Smelt ores into bars\n"
-              "`/brew <potion_name>` - Brew a potion",
-        inline=False
-    )
-    embed.add_field(
-        name="💰 Economy",
-        value="`/leaderboard` - Richest players\n"
-              "`/loan` - Claim starter loan\n"
-              "`/transfer_gold <user> <amount>` - Send gold",
-        inline=False
-    )
-    embed.add_field(
-        name="🎲 Games & Quests",
-        value="`/start_race` - Start race event\n"
-              "`/quest` - View, skip, claim, or refresh quest\n"
-              "`/wordle_hint` - Wordle hint from guess history\n"
-              "`/gamble flipcoin|roulette|slots|dungeon` - Casino minigames",
-        inline=False
-    )
-    embed.add_field(
-        name="🎒 Inventory & Market",
-          value="`/transfer_item <user> <item_name> <amount>` - Send item\n"
-              "`/find_item <item_name>` - Where to get item\n"
-              "`/shop` - Open shop\n"
-              "`/create_listing <item_name> <quantity> <price>` - List item\n"
-              "`/loadmarketplace` - Browse listings\n"
-              "`/buy_from_marketplace <listing_id> <quantity>` - Buy listing\n"
-              "`/delete_listing <listing_id>` - Remove your listing",
-        inline=False
-    )
-    embed.add_field(
-        name="💼 Work & Checks",
-        value="`/work knight|digger|miner|explorer` - Do jobs\n"
-              "`/work thief <target>` - Attempt a steal\n"
-              "`/check wallet|energy|inventory|exp|smelter|brewing_stand|pockets|status` - Quick stat checks",
-        inline=False
-    )
-    embed.add_field(
-        name="👤 Utility",
-        value="`/casino` - Open casino menu\n"
-              "`/help` - Open this menu\n"
-              "`/details <topic>` - System guides\n"
-              "`/introduction` - Intro modal\n"
-              "`/profile` - View profile\n"
-              "`/invite` - Referral progress",
-        inline=False
-    )
-    embed.set_footer(text="Need specifics? Use !commandhelp <command>.")
-    return embed
 
 class HelpView(discord.ui.View):
     def __init__(self, user: discord.User):
         super().__init__(timeout=300)  # 5 min timeout
         self.user = user
         self.current_page = "prefix"
+        self.prefix_button.disabled = True
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.user.id:
@@ -199,15 +117,13 @@ def get_help_embed(user: discord.User):
 
 def get_command_info_embed(command_name: str):
 
-    HELP_DATA = load_json(os.path.join(os.path.dirname(__file__),"helpdata", "commandsinfo.json"))
-
     command_key = _normalize_command_key(command_name)
-    command_data = HELP_DATA.get(command_key)
+    command_data = _command_data().get(command_key)
 
     if not command_data:
         embed = discord.Embed(
             title="❌ Command Not Found",
-            description=f"The command `{command_name}` does not exist or is unknown. Please check the command name and try again.",
+            description="I don’t know that one, bruh. Check `/help` or pick a command from the suggestions.",
             color=discord.Color.red()
         )
         return embed
@@ -311,18 +227,18 @@ class JSONPageView(discord.ui.View):
 
 
 DETAILS_MAP = {
-        "battle": "battle.json",
+    "battle": "battle.json",
     "quests": "quests.json",
-        "jobs": "jobs.json",
-        "loadout": "loadout.json",
-        "race": "race.json",
-        "smelting": "smelt.json",
-        "inventory": "inventory.json",
-        "gambling": "gambling.json",
-        "loan": "loan.json",
-        "alchemy": "alchemy.json",
-        "potions": "potions.json"
-    }
+    "jobs": "jobs.json",
+    "loadout": "loadout.json",
+    "race": "race.json",
+    "smelting": "smelt.json",
+    "inventory": "inventory.json",
+    "gambling": "gambling.json",
+    "alchemy": "alchemy.json",
+    "potions": "potions.json",
+}
+
 
 def get_json_pages_embed(user: discord.User, topic: str):
 
@@ -331,19 +247,17 @@ def get_json_pages_embed(user: discord.User, topic: str):
     if not mapped_file:
         embed = discord.Embed(
             title="❌ No such system",
-            description="Try `!details race` \n allowed arguments: battle, quests, jobs, loadout, race, smelting, inventory, gambling, loan, alchemy, potions",
+            description="Try `/details jobs` or pick a topic from the menu.",
             color=discord.Color.red()
         )
         return embed, None
 
-    SYSTEM_DETAIL = load_json(
-    os.path.join(os.path.dirname(__file__), "helpdata", mapped_file)
-)
+    SYSTEM_DETAIL = load_json(os.path.join(os.path.dirname(__file__), "helpdata", mapped_file))
     # guard
     if not SYSTEM_DETAIL.get("pages"):
         embed = discord.Embed(
             title="❌ No pages",
-            description="Your JSON has no `pages` array.",
+            description="I seem to have misplaced that guide. Try `/help` for now.",
             color=discord.Color.red()
         )
         return embed, None

@@ -4,8 +4,8 @@ import random
 
 footers = (
     "Hmmm why don't you sell some of these on marketplace?",
-    "Try /quest maybe you can make money off your items",
-    "You know I can buy these? /shop then checkbuy to know what I need today",
+    "Try /create_listing if you wanna sell something.",
+    "Open /shop and tap Buyback to see what I need today.",
     "What are you checking? Planning to trade these with others or sell them back to me?"
 )
 

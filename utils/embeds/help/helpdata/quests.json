@@ -1,20 +1,20 @@
 {
   "title": "📜 Quest System Guide",
   "color": "purple",
-  "footer": "Veyra • Quests Help • Tip: Open /quest often",
+  "footer": "Veyra • Quests • Reopen /quest to refresh your progress",
   "pages": [
     {
       "title": "📜 Quests Overview",
-      "description": "Think of quests as little side missions Veyra throws at you to keep life interesting. Open `/quest` to see what she wants, how close you are, and what shiny reward is waiting at the end.\n\nThe loop is simple:\n• Get a quest\n• Do the thing it asks for\n• Finish the target\n• Claim your reward\n• Come back for the next one",
+      "description": "Open `/quest` to get a random task or check your current one. Finish the target before time runs out, then grab your reward.",
       "fields": [
         {
-          "name": "Main Command",
-          "value": "• `/quest` - Opens your current quest screen\n\nThat screen changes depending on your quest state, so it will show the right button when you need it.",
+          "name": "One quest at a time",
+          "value": "Only matching actions count after you get the quest. Reopen `/quest` to see your latest progress.",
           "inline": false
         },
         {
-          "name": "How It Works",
-          "value": "Your quest only moves when you do what it asks. If Veyra wants battle wins, go fight. If she wants gold spent, go burn your wallet a little.",
+          "name": "What counts?",
+          "value": "Check the target and timer before you grind. I can’t count the boxes you opened yesterday, bruh.",
           "inline": false
         }
       ]
@@ -25,12 +25,12 @@
       "fields": [
         {
           "name": "Combat",
-          "value": "These are for the violent little achievers:\n• Win battles\n• Build a win streak\n• Push campaign stages",
+          "value": "Free matchmaking and direct PvP wins count. A campaign victory won’t advance a PvP quest.",
           "inline": false
         },
         {
-          "name": "Economy & Market",
-          "value": "These focus on your wallet and marketplace habits:\n• Earn gold\n• Spend gold\n• Sell items\n• Buy items",
+          "name": "Economy and market",
+          "value": "Gold quests track gold earned or spent. For item purchases and sales, use the player marketplace. Daily shop trades don’t count toward **Bargain Hunter** or **Market Merchant**.",
           "inline": false
         },
         {
@@ -45,18 +45,18 @@
       "description": "The nice part? You do not need to babysit the quest screen. Just play normally and progress updates on its own when you do the right actions.",
       "fields": [
         {
-          "name": "Some Quests Count Actions",
-          "value": "Things like jobs, lootboxes, and casino plays usually go up one step at a time.",
+          "name": "Counting actions",
+          "value": "**Hard Worker** takes 5 completed jobs. A failed robbery doesn’t count. **High Roller** takes 5 casino plays, win or lose.",
           "inline": false
         },
         {
-          "name": "Some Quests Count Amounts",
-          "value": "Gold and quantity-based quests can jump faster. Spend more gold, buy more items, smelt more bars, and progress can move in bigger chunks.",
+          "name": "Counting quantities",
+          "value": "Buy 3 units in one marketplace trade for 3 points toward **Bargain Hunter**. Smelting 5 bars at once counts as 5 toward **Apprentice Smelter**.",
           "inline": false
         },
         {
-          "name": "Watch The Streak Ones",
-          "value": "Win streak quests are mean on purpose. If you lose, the streak breaks. Veyra believes in pressure apparently.",
+          "name": "Win streaks",
+          "value": "**Unstoppable** takes 5 PvP wins in a row. Losing a PvP battle resets that streak. A double knockout gives neither player a win.",
           "inline": false
         }
       ]
@@ -76,8 +76,8 @@
           "inline": false
         },
         {
-          "name": "Important",
-          "value": "Rewards are claimed through the quest screen. So if you finished something and nothing popped into chat, just open `/quest` and press the button.",
+          "name": "After claiming",
+          "value": "Claim once, then open `/quest` again for a fresh task. A completed quest stays claimable after the timer runs out.",
           "inline": false
         }
       ]
@@ -92,8 +92,8 @@
           "inline": false
         },
         {
-          "name": "Skip Cost",
-          "value": "Do not like the quest? Fine. Skipping costs **88 gold**. If you are broke, Veyra will absolutely make that your problem.",
+          "name": "Skip Quest",
+          "value": "Skipping an active quest costs **88G** and discards your progress. Open `/quest` again to get a new one.",
           "inline": false
         },
         {
@@ -108,8 +108,8 @@
       "description": "If you want to clear quests faster, stop playing on autopilot and actually read what Veyra asked for.",
       "fields": [
         {
-          "name": "1) Match Your Actions",
-          "value": "A battle quest wants fighting. A spending quest wants gold to disappear. A lootbox quest wants boxes opened. Obvious? Yes. Ignored constantly? Also yes.",
+          "name": "1) Choose your fight",
+          "value": "For **First Blood**, win 3 PvP battles. **Seasoned Warrior** takes 7. Try `/open_to_battle` for free matchmaking.",
           "inline": false
         },
         {

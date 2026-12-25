@@ -1,4 +1,5 @@
 import sys
+from datetime import datetime, timedelta, timezone
 from contextlib import nullcontext
 from importlib import import_module
 from types import ModuleType, SimpleNamespace
@@ -12,7 +13,7 @@ FORMERLY_EXEMPT_ID = 1355171756624580772
 
 @pytest.fixture
 def jobs_services(monkeypatch):
-    # Importing the real session module initializes and seeds the database.
+    # Keep the item catalog offline at import time.
     sessionmaker = ModuleType("database.sessionmaker")
     catalog_session = Mock()
     catalog_session.query.return_value.all.return_value = []
@@ -22,46 +23,38 @@ def jobs_services(monkeypatch):
 
 
 def test_formerly_exempt_target_must_be_registered(jobs_services, monkeypatch):
-    is_user = Mock(return_value=False)
-    monkeypatch.setattr(jobs_services, "is_user", is_user)
+    session = Mock()
+    session.scalars.return_value = []
+    monkeypatch.setattr(jobs_services, "Session", SimpleNamespace(begin=lambda: nullcontext(session)))
     worker = jobs_services.JobsClass(123)
     consume_energy = Mock()
     monkeypatch.setattr(worker, "consume_energy", consume_energy)
-
-    result = worker.thief(SimpleNamespace(id=FORMERLY_EXEMPT_ID))
-
-    assert result == "They are not resident of Natlade"
-    is_user.assert_called_once_with(FORMERLY_EXEMPT_ID)
+    assert worker.thief(SimpleNamespace(id=FORMERLY_EXEMPT_ID)) == "They are not resident of Natlade"
+    assert "robbing someone else" in worker.thief(SimpleNamespace(id=123))
     consume_energy.assert_not_called()
 
 
 def test_formerly_exempt_target_can_be_robbed(jobs_services, monkeypatch):
     worker = jobs_services.JobsClass(123)
-    session = object()
-    consume_energy = Mock(return_value=True)
-    add_gold = Mock()
-    remove_gold = Mock()
-    update_quest = Mock()
-    render_response = Mock(return_value="Robbery succeeded")
-    monkeypatch.setattr(worker, "consume_energy", consume_energy)
-    monkeypatch.setattr(jobs_services, "is_user", lambda user_id: user_id == FORMERLY_EXEMPT_ID)
-    monkeypatch.setattr(jobs_services, "check_wallet", Mock(return_value=1_000))
-    monkeypatch.setattr(jobs_services, "Session", lambda: nullcontext(session))
-    monkeypatch.setattr(jobs_services, "get_active_user_effect", Mock(return_value=None))
+    session = Mock()
+    now = datetime.now(timezone.utc)
+    victim = SimpleNamespace(user_id=FORMERLY_EXEMPT_ID, gold=1000, robbery_shield_until=None)
+    session.scalars.return_value = [SimpleNamespace(user_id=123, gold=30), victim]
+    session.scalar.return_value = now
+    session.get.return_value = None
+    monkeypatch.setattr(jobs_services, "Session", SimpleNamespace(begin=lambda: nullcontext(session)))
+    monkeypatch.setattr(worker, "consume_energy", Mock(return_value=True))
     monkeypatch.setattr(jobs_services, "random", SimpleNamespace(random=lambda: 0.0, uniform=lambda *_: 0.1))
-    monkeypatch.setattr(jobs_services, "robbery_shields", {})
-    monkeypatch.setattr(jobs_services, "add_gold", add_gold)
-    monkeypatch.setattr(jobs_services, "remove_gold", remove_gold)
-    monkeypatch.setattr(jobs_services, "update_quest_progress", update_quest)
-    monkeypatch.setattr(jobs_services, "create_response", render_response)
+    for name in ("add_gold", "remove_gold", "update_quest_progress"):
+        monkeypatch.setattr(jobs_services, name, Mock())
+    monkeypatch.setattr(jobs_services, "create_response", Mock(return_value="Robbery succeeded"))
 
     result = worker.thief(SimpleNamespace(id=FORMERLY_EXEMPT_ID))
 
-    assert result == "Robbery succeeded"
-    consume_energy.assert_called_once_with(69)
-    jobs_services.check_wallet.assert_called_once_with(FORMERLY_EXEMPT_ID)
-    add_gold.assert_called_once_with(worker.user_id, 100, session)
-    remove_gold.assert_called_once_with(FORMERLY_EXEMPT_ID, 10, session)
-    assert FORMERLY_EXEMPT_ID in jobs_services.robbery_shields
-    update_quest.assert_called_once_with(worker.user_id, "JOB_COMPLETE", 1)
-    render_response.assert_called_once_with("thief", 1, target=FORMERLY_EXEMPT_ID, gold=100)
+    assert result.startswith("Robbery succeeded")
+    worker.consume_energy.assert_called_once_with(69, session=session)
+    jobs_services.add_gold.assert_called_once_with(worker.user_id, 100, session)
+    jobs_services.remove_gold.assert_called_once_with(FORMERLY_EXEMPT_ID, 10, session)
+    assert victim.robbery_shield_until == now + timedelta(hours=6)
+    jobs_services.update_quest_progress.assert_called_once_with(worker.user_id, "JOB_COMPLETE", 1, session=session)
+    jobs_services.create_response.assert_called_once_with("thief", 1, target=FORMERLY_EXEMPT_ID, gold=100)

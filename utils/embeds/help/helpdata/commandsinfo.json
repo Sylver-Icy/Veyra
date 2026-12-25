@@ -1,407 +1,539 @@
 {
   "ping": {
     "title": "🏓 Ping",
-    "description": "Quick health-check command that confirms Veyra is online and responding normally. Great for checking whether delays are from the bot or from Discord/network lag.",
+    "description": "Check whether I’m awake. 🏓",
     "usage": "!ping",
     "category": "Prefix • Utility",
     "cooldown": "None",
-    "examples": ["!ping"],
-    "notes": "If this responds instantly but another command feels slow, the issue is usually command-specific or network-side."
+    "examples": ["!ping"]
   },
   "flipcoin": {
     "title": "🪙 Flipcoin",
-    "description": "Simple fun command that flips a virtual coin and returns heads or tails. No hidden weighting, just pure RNG.",
+    "description": "Flip a coin for free.",
     "usage": "!flipcoin",
     "category": "Prefix • Fun",
     "cooldown": "None",
     "examples": ["!flipcoin"],
-    "notes": "Great for quick tie-breaks or bad decisions."
+    "notes": "Try “Should I buy a burger? !flipcoin” in a sentence. For a chip bet, use `/gamble flipcoin`."
   },
   "solve_wordle": {
     "title": "🧠 Solve Wordle",
-    "description": "Starts an interactive helper flow for solving Wordle. Veyra guides your guesses based on feedback patterns so you can converge faster than random guessing.",
+    "description": "Solve Wordle together in a thread.",
     "usage": "!solve_wordle",
     "category": "Prefix • Games",
     "cooldown": "One active session per user",
     "examples": ["!solve_wordle"],
-    "notes": "If you already have guess/pattern history, use `/wordle_hint` directly."
+    "notes": "Reply within 130 seconds with five digits, e.g. `21002`. Use 0 for grey, 1 for yellow and 2 for green."
   },
   "play": {
     "title": "🎮 Play",
-    "description": "Launches Veyra's number-guessing mini-game. Progress through stages by guessing correctly to earn better rewards.",
+    "description": "Guess my numbers across four rounds for lootboxes.",
     "usage": "!play",
     "category": "Prefix • Games",
-    "cooldown": "Game/session limited",
+    "cooldown": "12 hours after finishing",
     "examples": ["!play"],
-    "notes": "Higher stages usually improve reward quality."
+    "notes": "Reply with a number in the same channel within 30 seconds. Use a Hint Key during the round for a second chance."
   },
   "info": {
     "title": "ℹ️ Info",
-    "description": "Shows detailed information for an item, including useful metadata for deciding whether to keep, use, trade, or sell it.",
+    "description": "Look up an item by name for free.",
     "usage": "!info <item_name>",
     "category": "Prefix • Inventory",
     "cooldown": "5s",
     "examples": ["!info coal", "!info potion of exp"],
-    "notes": "For broader inventory systems and item flow, use `/details inventory`."
+    "notes": "Want to know who has it? `/find_item` costs 25G."
   },
   "use": {
     "title": "🪄 Use",
-    "description": "Consumes and applies a usable item from your inventory. Effects depend on the specific item type and current context.",
+    "description": "Use one item from your inventory.",
     "usage": "!use <item_name>",
     "category": "Prefix • Inventory",
-    "cooldown": "5s",
+    "cooldown": "None",
     "examples": ["!use bag of gold", "!use potion of exp"],
-    "notes": "For item categories and inventory behavior, use `/details inventory`."
+    "notes": "For lootboxes, use `!open`. Save your Hint Keys for an active round of `!play`."
   },
   "open": {
     "title": "🎁 Open",
-    "description": "Opens a lootbox from your inventory and grants randomized rewards. Loot quality depends on the box type you open.",
+    "description": "Open one lootbox for gold and possible extra drops.",
     "usage": "!open <lootbox_name>",
     "category": "Prefix • Lootbox",
-    "cooldown": "Standard command cooldown",
+    "cooldown": "5s",
     "examples": ["!open wooden box", "!open platinum box"],
-    "notes": "Lootboxes are also relevant to quest progress for lootbox-based quests."
+    "notes": "Try a Wooden, Stone, Iron or Platinum Box. Gear shards can drop too."
   },
   "buy": {
     "title": "🛍️ Buy",
-    "description": "Buys item(s) from the daily shop using gold. Supports single-item purchases or bulk purchases when amount is provided.",
+    "description": "Buy from today’s shop. Quantity defaults to one.",
     "usage": "!buy <item_name> [amount]",
     "category": "Prefix • Shop",
     "cooldown": "5s",
-    "examples": ["!buy bread", "!buy coal 10"],
-    "notes": "For full shop and inventory economy behavior, use `/details inventory`."
+    "examples": ["!buy Scraps 2", "!buy Empty Flask"],
+    "notes": "Check `/shop` first. The stock changes daily."
   },
   "sell": {
     "title": "💸 Sell",
-    "description": "Sells item(s) back through supported buyback routes. Useful for converting unused resources into gold.",
+    "description": "Sell wanted items or smelted bars.",
     "usage": "!sell <item_name> <amount>",
     "category": "Prefix • Shop",
     "cooldown": "5s",
-    "examples": ["!sell iron bar 3", "!sell coal 25"],
-    "notes": "For economy loops and resource strategy, use `/details inventory`."
+    "examples": ["!sell Iron Bar 3", "!sell Scraps 2"],
+    "notes": "Open Buyback in `/shop` for today’s list. Copper, Iron and Silver Bars always sell for 50G, 150G and 450G each."
   },
   "buychips": {
     "title": "🪙 Buychips",
-    "description": "Converts gold into casino chips using a selected offer pack. Chips are required to participate in casino flows.",
+    "description": "Exchange gold for a chip pack.",
     "usage": "!buychips <pack_id>",
     "category": "Prefix • Casino",
-    "cooldown": "Standard command cooldown",
-    "examples": ["!buychips 1", "!buychips 2"],
-    "notes": "Use `/casino` to view current chip/cashout offers and `/details gambling` for full gambling guide."
+    "cooldown": "None",
+    "examples": ["!buychips 401"],
+    "notes": "Use a pack ID shown under Buy Chips in `/casino`. The example only works when that offer is available."
   },
   "cashout": {
     "title": "💵 Cashout",
-    "description": "Converts your chips back into gold using current cashout offers. Final return depends on the selected pack rate.",
+    "description": "Exchange chips for gold.",
     "usage": "!cashout <pack_id>",
     "category": "Prefix • Casino",
-    "cooldown": "Standard command cooldown",
-    "examples": ["!cashout 1", "!cashout 2"],
-    "notes": "Use `/casino` for current rates and `/details gambling` for the full gambling system."
+    "cooldown": "None",
+    "examples": ["!cashout 501"],
+    "notes": "Use an ID from Convert Chips in `/casino`. The example depends on today’s offers."
   },
   "unlock": {
     "title": "🔓 Unlock",
-    "description": "Unlocks a progression building/machine so you can start using that gameplay system and later upgrade it.",
+    "description": "Unlock a smelter or brewing stand.",
     "usage": "!unlock <building_name>",
     "category": "Prefix • Progression",
-    "cooldown": "10s",
+    "cooldown": "20s",
     "examples": ["!unlock smelter", "!unlock brewing stand"],
-    "notes": "For smelting progression details, use `/details smelting`; for potion progression, use `/details alchemy`."
+    "notes": "Check the cost and reply yes within 15 seconds. Inventory and pockets start at level 1."
   },
   "upgrade": {
     "title": "📈 Upgrade",
-    "description": "Upgrades an unlocked building to improve efficiency, storage, or unlock stronger output depending on the building.",
+    "description": "Upgrade a building, inventory or pockets.",
     "usage": "!upgrade <building_name>",
     "category": "Prefix • Progression",
     "cooldown": "20s",
     "examples": ["!upgrade smelter", "!upgrade pockets"],
-    "notes": "Related guides: `/details smelting`, `/details alchemy`, and `/details inventory` depending on building."
+    "notes": "Check the cost and reply yes within 15 seconds. Use `/check pockets` for both storage levels."
   },
   "bet": {
     "title": "🏇 Bet",
-    "description": "Places a race bet while the race betting window is open. Your payout depends on outcome and pool distribution.",
+    "description": "Back a Rabbit, Turtle or Fox with gold.",
     "usage": "!bet <animal> <amount>",
     "category": "Prefix • Race",
-    "cooldown": "Race-window limited",
+    "cooldown": "One bet per race",
     "examples": ["!bet rabbit 500", "!bet fox 1200"],
-    "notes": "For full race mechanics and strategy, use `/details race`."
+    "notes": "Pick one animal within 3 minutes of `/start_race`. You can’t switch after placing your bet."
   },
   "helloveyra": {
     "title": "👋 HelloVeyra",
-    "description": "Become friends with Veyra to register, or check your friendship if you already play.",
+    "description": "Become friends with me or check your friendship.",
     "usage": "!helloVeyra",
     "category": "Prefix • Onboarding",
     "cooldown": "None",
     "examples": ["!helloVeyra"],
-    "notes": "New players can reply Yes to become friends and receive starter gifts."
-  },
-  "repayloan": {
-    "title": "💳 Repayloan",
-    "description": "Repays your currently active loan and clears debt-related restrictions once payment succeeds.",
-    "usage": "!repayloan",
-    "category": "Prefix • Economy",
-    "cooldown": "Standard command cooldown",
-    "examples": ["!repayloan"],
-    "notes": "For loan behavior, terms, and penalties, use `/details loan`."
+    "notes": "Reply Yes in the same channel within 30 seconds. You get a flower, a Training Blade shard, two Bags of Gold and 150 energy once. Try `!use Bag of Gold`."
   },
   "help": {
     "title": "🙋 Help",
-    "description": "Opens Veyra's interactive help menu with separate pages for prefix and slash command families.",
+    "description": "Browse the prefix and slash command lists.",
     "usage": "/help",
     "category": "Slash • Utility",
     "cooldown": "25s",
     "examples": ["/help"],
-    "notes": "Best starting point if you are exploring commands."
+    "notes": "Use the buttons to switch lists. Start with `!helloVeyra` if we haven’t met."
   },
   "commandhelp": {
     "title": "📚 Commandhelp",
-    "description": "Shows detailed documentation for one selected command, including usage, examples, cooldown, and context notes.",
+    "description": "Find usage, examples and cooldowns for one command.",
     "usage": "/commandhelp <command_name>",
     "category": "Slash • Utility",
     "cooldown": "5s",
-    "examples": ["/commandhelp command_name:quest", "/commandhelp command_name:work"],
-    "notes": "Autocomplete is enabled so you can quickly find available command docs."
+    "examples": ["/commandhelp command_name:work thief", "/commandhelp command_name:quest"],
+    "notes": "Try a full subcommand like `work thief`. The ! and / prefixes are optional."
   },
   "details": {
     "title": "🧭 Details",
-    "description": "Opens topic-based guides with paginated explanations for major systems like battle, jobs, quests, and more.",
+    "description": "Browse a guide with the arrow buttons.",
     "usage": "/details <topic>",
     "category": "Slash • Utility",
     "cooldown": "None",
     "examples": ["/details battle", "/details quests", "/details jobs"],
-    "notes": "Use this whenever you want full system explanations instead of command-only docs."
+    "notes": "Pick a topic from the menu. Need a command example? Try `/commandhelp`."
   },
   "introduction": {
     "title": "📝 Introduction",
-    "description": "Opens an introduction modal so you can post a structured intro about yourself in supported servers/channels.",
+    "description": "Fill out a server introduction form.",
     "usage": "/introduction",
     "category": "Slash • Social",
-    "cooldown": "Command-limited",
+    "cooldown": "None",
     "examples": ["/introduction"],
-    "notes": "Modal-based command: expects form input, not plain text arguments."
+    "notes": "The form opens in Discord."
   },
   "profile": {
     "title": "🧾 Profile",
-    "description": "Shows your full profile card and progression details through a paginated interactive embed.",
+    "description": "Browse your player profile.",
     "usage": "/profile",
     "category": "Slash • Profile",
     "cooldown": "250s",
     "examples": ["/profile"],
-    "notes": "Useful for checking growth, progression, and overall account state."
+    "notes": "Use the page controls to see more stats."
   },
   "invite": {
     "title": "🎟️ Invite",
-    "description": "Displays referral progress, milestone tracking, and the next invite reward you can unlock.",
+    "description": "Check your successful invites and next reward.",
     "usage": "/invite",
     "category": "Slash • Profile",
     "cooldown": "250s",
     "examples": ["/invite"],
-    "notes": "Good command to track referral/event progress at a glance."
+    "notes": "Friends qualify at level 5. I send rewards automatically at 1, 3, 7 and 11 successful invites. No claim needed."
   },
   "battle": {
     "title": "⚔️ Battle",
-    "description": "Challenges another player to a turn-based PvP battle with a gold bet. Winner takes the pot after system fee.",
+    "description": "Challenge a player for gold.",
     "usage": "/battle <target> <bet>",
     "category": "Slash • Battle",
-    "cooldown": "Command-limited",
+    "cooldown": "None",
     "examples": ["/battle @player 500"],
-    "notes": "For full mechanics, stances, and strategy, use `/details battle`."
+    "notes": "Both players stake the same positive amount. The winner receives 90% of the pot rounded down. A double KO pays neither player. Try `/open_to_battle` for a free match."
   },
   "loadout": {
     "title": "🧰 Loadout",
-    "description": "Opens the loadout interface to configure your battle weapon and spell setup before PvP/PvE fights.",
+    "description": "Equip a weapon and spell from your gear.",
     "usage": "/loadout",
     "category": "Slash • Battle",
     "cooldown": "None",
     "examples": ["/loadout"],
-    "notes": "For weapon/spell breakdowns, use `/details loadout`."
+    "notes": "Keep at least one copy of the matching shard. Equipping gear doesn’t consume it. See `/details loadout`."
   },
   "campaign": {
     "title": "🗺️ Campaign",
-    "description": "Starts a PvE campaign fight against stage-based enemies. Great for progression and learning battle flow.",
+    "description": "Fight through the 15 campaign stages.",
     "usage": "/campaign [delay]",
     "category": "Slash • Battle",
-    "cooldown": "Command-limited",
+    "cooldown": "None",
     "examples": ["/campaign", "/campaign delay:5"],
-    "notes": "Battle system tips and interactions are covered in `/details battle`."
+    "notes": "Optional delay between rounds is 3–30 seconds. PvP win quests only count duels."
   },
   "open_to_battle": {
     "title": "🤝 Open To Battle",
-    "description": "Join the free PvP matchmaking queue.",
+    "description": "Join free PvP matchmaking.",
     "usage": "/open_to_battle",
     "category": "Slash • Battle",
-    "cooldown": "Queue-limited",
+    "cooldown": "None",
     "examples": ["/open_to_battle"],
-    "notes": "For battle fundamentals and matchup logic, use `/details battle`."
+    "notes": "No wager, no gold payout. Wins still count. Watch for a match notification and accept the challenge in the server."
   },
   "smelt": {
     "title": "🔥 Smelt",
-    "description": "Converts ores into bars using your smelter and fuel resources. Core command for metal progression.",
+    "description": "Turn ore and coal into metal bars.",
     "usage": "/smelt <bar_name> <amount>",
     "category": "Slash • Crafting",
     "cooldown": "None",
     "examples": ["/smelt iron bar 4", "/smelt copper bar 10"],
-    "notes": "For recipes, requirements, and progression, use `/details smelting`."
+    "notes": "Each bar takes five matching ores plus coal. See `/check smelter` for your level and `/details smelting` for costs."
   },
   "brew": {
     "title": "🧪 Brew",
-    "description": "Brews potions at your brewing stand using available ingredients from your inventory.",
+    "description": "Brew a potion at your stand.",
     "usage": "/brew <potion_name>",
     "category": "Slash • Crafting",
     "cooldown": "None",
     "examples": ["/brew potion of luck i", "/brew potion of faster recovery i"],
-    "notes": "For ingredients and potion behavior, use `/details alchemy` and `/details potions`."
+    "notes": "See `/details potions` for recipes and `/check brewing_stand` for your tier."
   },
   "leaderboard": {
     "title": "📈 Leaderboard",
-    "description": "Shows top users ranked by gold so you can track current economy leaders and weekly competition.",
+    "description": "See who has the most gold.",
     "usage": "/leaderboard",
     "category": "Slash • Economy",
-    "cooldown": "Command-limited",
-    "examples": ["/leaderboard"],
-    "notes": "Useful for checking your position against top wallets."
-  },
-  "loan": {
-    "title": "🏦 Loan",
-    "description": "Opens starter loan terms and lets eligible users accept the loan through interactive confirmation.",
-    "usage": "/loan",
-    "category": "Slash • Economy",
-    "cooldown": "Command-limited",
-    "examples": ["/loan"],
-    "notes": "For loan rules and debt system context, use `/details loan`."
+    "cooldown": "120s",
+    "examples": ["/leaderboard"]
   },
   "transfer_gold": {
     "title": "💰 Transfer Gold",
-    "description": "Transfers gold to another user. Includes transfer logic/fees and validates recipient eligibility.",
+    "description": "Send gold to another player.",
     "usage": "/transfer_gold <target_user> <amount>",
     "category": "Slash • Economy",
-    "cooldown": "Command-limited",
+    "cooldown": "None",
     "examples": ["/transfer_gold @friend 1000"],
-    "notes": "Use this for direct player-to-player economy interactions."
+    "notes": "You pay the amount entered. Your friend receives it minus a 5% fee rounded down. Sending 100G delivers 95G."
   },
   "start_race": {
     "title": "🏁 Start Race",
-    "description": "Starts an animal race event, opens betting window, then runs race resolution after betting closes.",
+    "description": "Open a three-minute window for gold bets.",
     "usage": "/start_race",
     "category": "Slash • Race",
     "cooldown": "15m per guild",
     "examples": ["/start_race"],
-    "notes": "For race mechanics and betting context, use `/details race`."
+    "notes": "Use `!bet rabbit 10`, for example. See `/details race` for payouts."
   },
   "wordle_hint": {
     "title": "🧩 Wordle Hint",
-    "description": "Generates a suggested next Wordle guess based on your supplied guess/pattern history.",
-    "usage": "/wordle_hint <guess/pattern args>",
+    "description": "Get a suggested Wordle guess.",
+    "usage": "/wordle_hint <guess1> <pattern1> [more pairs]",
     "category": "Slash • Games",
     "cooldown": "None",
     "examples": ["/wordle_hint guess1:crane pattern1:01020"],
-    "notes": "Works best when your pattern history is accurate."
+    "notes": "Provide one to five pairs. Use a five-letter guess and five digits. 0 means grey, 1 yellow and 2 green."
   },
   "quest": {
     "title": "📜 Quest",
-    "description": "Shows your current quest status, progress, reward information, and state-based actions like skip, claim, or get new quest.",
+    "description": "Get a quest, check progress or claim a reward.",
     "usage": "/quest",
     "category": "Slash • Progression",
-    "cooldown": "Command-limited",
+    "cooldown": "None",
     "examples": ["/quest"],
-    "notes": "For full quest mechanics and strategy, use `/details quests`."
+    "notes": "Skip an active quest for 88G or press Claim Reward once you finish. See `/details quests`."
   },
   "transfer_item": {
     "title": "📦 Transfer Item",
-    "description": "Transfers inventory items to another user with quantity validation and item name resolution.",
+    "description": "Send items to a friend or give me a gift.",
     "usage": "/transfer_item <target> <item_name> <amount>",
     "category": "Slash • Inventory",
     "cooldown": "None",
     "examples": ["/transfer_item @friend coal 25"],
-    "notes": "For item flow and inventory systems, use `/details inventory`."
+    "notes": "Account-bound shards can’t be transferred."
   },
   "find_item": {
     "title": "🔎 Find Item",
-    "description": "Checks where an item can currently be obtained (for example shop/market/player routes).",
+    "description": "Search shop stock, listings and owners for 25G.",
     "usage": "/find_item <item_name>",
     "category": "Slash • Inventory",
     "cooldown": "None",
     "examples": ["/find_item iron ore"],
-    "notes": "For inventory ecosystem behavior, use `/details inventory`."
+    "notes": "A recognized item costs 25G even if I find no leads. Use `!info` for free item details."
   },
   "create_listing": {
     "title": "🧾 Create Listing",
-    "description": "Creates a marketplace listing for your item at your chosen quantity and per-unit price.",
+    "description": "List an item at a price per unit.",
     "usage": "/create_listing <item_name> <quantity> <price>",
     "category": "Slash • Marketplace",
     "cooldown": "2 uses/hour",
     "examples": ["/create_listing coal 50 40"],
-    "notes": "For broader item economy context, use `/details inventory`."
+    "notes": "Set a price of 0–9,999G. Up to four active listings. You keep 93% of each sale rounded down."
   },
   "loadmarketplace": {
     "title": "🛍️ Loadmarketplace",
-    "description": "Loads and paginates active marketplace listings so you can browse current player offers.",
+    "description": "Browse active listings from other players.",
     "usage": "/loadmarketplace",
     "category": "Slash • Marketplace",
     "cooldown": "15s",
     "examples": ["/loadmarketplace"],
-    "notes": "For market-item flow understanding, use `/details inventory`."
+    "notes": "Use the listing ID with `/buy_from_marketplace`."
   },
   "buy_from_marketplace": {
     "title": "🪙 Buy From Marketplace",
-    "description": "Buys quantity from a listing by ID after validating stock, wallet, and inventory constraints.",
+    "description": "Buy a quantity from a listing by ID.",
     "usage": "/buy_from_marketplace <listing_id> <quantity>",
     "category": "Slash • Marketplace",
     "cooldown": "5s",
     "examples": ["/buy_from_marketplace 41 3"],
-    "notes": "For marketplace/item systems context, use `/details inventory`."
+    "notes": "You pay the price per unit times the quantity. You can’t buy your own listing."
   },
   "delete_listing": {
     "title": "🗑️ Delete Listing",
-    "description": "Deletes one of your own marketplace listings when you want to cancel or relist at a different price.",
+    "description": "Cancel your listing and reclaim unsold items.",
     "usage": "/delete_listing <listing_id>",
     "category": "Slash • Marketplace",
     "cooldown": "30s",
     "examples": ["/delete_listing 41"],
-    "notes": "Only the listing owner can delete it."
+    "notes": "Leave enough space in your inventory."
   },
   "shop": {
     "title": "🛒 Shop",
-    "description": "Opens the daily shop interface with sell/buyback offerings and interactive purchase controls.",
+    "description": "View today’s stock and buyback prices.",
     "usage": "/shop",
     "category": "Slash • Shop",
     "cooldown": "15s",
     "examples": ["/shop"],
-    "notes": "For item economy overview, use `/details inventory`."
+    "notes": "Switch tabs with Shop and Buyback. Trade with `!buy` or `!sell`."
   },
   "casino": {
     "title": "🎰 Casino",
-    "description": "Opens casino UI for chip purchase, cashout offers, and entry points into gambling loops.",
+    "description": "See today’s chip and cashout packs.",
     "usage": "/casino",
     "category": "Slash • Gambling",
     "cooldown": "155s",
     "examples": ["/casino"],
-    "notes": "For games, odds, and strategy context, use `/details gambling`."
+    "notes": "Use the displayed pack ID with `!buychips` or `!cashout`. Play with `/gamble`."
   },
   "work": {
     "title": "🛠️ Work",
-    "description": "Job command group. Lets you run job actions through subcommands (`knight`, `digger`, `miner`, `explorer`, `thief`) to earn resources and progression rewards.",
+    "description": "Spend energy on a job.",
     "usage": "/work <knight|digger|miner|explorer|thief> [target]",
     "category": "Slash Group • Jobs",
-    "cooldown": "Energy-limited",
+    "cooldown": "Energy required",
     "examples": ["/work knight", "/work digger", "/work thief @target"],
-    "notes": "For full job roles, outcomes, and strategy, use `/details jobs`."
+    "notes": "Use `/check energy` to see your balance and `/details jobs` for drop rates."
   },
   "check": {
     "title": "📊 Check",
-    "description": "Status command group for quick personal stats. Includes wallet, energy, inventory, exp, smelter, brewing stand, pockets, and status views.",
+    "description": "Inspect your character, storage or upgrades.",
     "usage": "/check <wallet|energy|inventory|exp|smelter|brewing_stand|pockets|status>",
     "category": "Slash Group • Checks",
-    "cooldown": "Command-limited",
+    "cooldown": "None",
     "examples": ["/check wallet", "/check inventory", "/check status"],
-    "notes": "For deeper system explanations, pair this with `/details` topic guides."
+    "notes": "Try a specific command such as `/check wallet`."
   },
   "gamble": {
     "title": "🎲 Gamble",
-    "description": "Casino game command group. Play one of the subgames (`flipcoin`, `roulette`, `slots`, `dungeon`) with your chosen bet.",
+    "description": "Play a casino game using chips.",
     "usage": "/gamble <flipcoin|roulette|slots|dungeon> <bet> [choice/number/area]",
     "category": "Slash Group • Gambling",
-    "cooldown": "Game-limited",
+    "cooldown": "None",
     "examples": ["/gamble flipcoin 200 Heads", "/gamble roulette 150 7", "/gamble slots 300"],
-    "notes": "For complete gambling mechanics and advice, use `/details gambling`."
+    "notes": "Open `/casino` to get chips or `/details gambling` to compare games."
+  },
+  "tutorial": {
+    "title": "⚔️ Battle tutorial",
+    "usage": "/tutorial <tutorial_type>",
+    "category": "Slash • Battle",
+    "cooldown": "One active tutorial per player",
+    "examples": ["/tutorial battle"],
+    "description": "Practice the battle controls with me.",
+    "notes": "Choose Battle. Practice is optional and replayable. After two minutes without a move, you’ll start over."
+  },
+  "work knight": {
+    "title": "Knight",
+    "description": "Spend 55 energy for 40–90G.",
+    "usage": "/work knight",
+    "category": "Slash • Jobs",
+    "cooldown": "None",
+    "examples": ["/work knight"]
+  },
+  "work miner": {
+    "title": "Miner",
+    "description": "Spend 70 energy for minerals or 25G.",
+    "usage": "/work miner",
+    "category": "Slash • Jobs",
+    "cooldown": "None",
+    "examples": ["/work miner"],
+    "notes": "Try `/details smelting` to turn your ore into bars."
+  },
+  "work explorer": {
+    "title": "Explorer",
+    "description": "Spend 20 energy for one item.",
+    "usage": "/work explorer",
+    "category": "Slash • Jobs",
+    "cooldown": "None",
+    "examples": ["/work explorer"],
+    "notes": "85% Rare, 15% Common. Leave space in your bag."
+  },
+  "work digger": {
+    "title": "Digger",
+    "description": "Spend 70 energy for a box or 20G.",
+    "usage": "/work digger",
+    "category": "Slash • Jobs",
+    "cooldown": "None",
+    "examples": ["/work digger"],
+    "notes": "See `/details jobs` for box odds."
+  },
+  "work thief": {
+    "title": "Thief",
+    "description": "Spend 69 energy to attempt a robbery.",
+    "usage": "/work thief <target>",
+    "category": "Slash • Jobs",
+    "cooldown": "None",
+    "examples": ["/work thief @friend"],
+    "notes": "Bring 30G for the fine. Targets below 100G cost you energy without a roll. At 50% success, earn 5–10% of their wallet up to 300G. Luck I raises the chance to 90% and the cap to 500G for one roll. Victims lose only 1% (up to 1,000G) and get six hours of protection. Failure costs 30G."
+  },
+  "check wallet": {
+    "title": "Wallet",
+    "description": "Check your gold and chips.",
+    "usage": "/check wallet",
+    "category": "Slash • Checks",
+    "cooldown": "None",
+    "examples": ["/check wallet"]
+  },
+  "check energy": {
+    "title": "Energy",
+    "description": "Check energy against your natural cap.",
+    "usage": "/check energy",
+    "category": "Slash • Checks",
+    "cooldown": "None",
+    "examples": ["/check energy"],
+    "notes": "Your cap is 35 + 15 per level. Normally you recover 1 energy every 6 minutes."
+  },
+  "check inventory": {
+    "title": "Inventory",
+    "description": "Browse items by type or rarity.",
+    "usage": "/check inventory [category]",
+    "category": "Slash • Checks",
+    "cooldown": "None",
+    "examples": ["/check inventory shard"],
+    "notes": "Leave the filter blank to show everything."
+  },
+  "check exp": {
+    "title": "Exp",
+    "description": "Check your level and EXP.",
+    "usage": "/check exp",
+    "category": "Slash • Checks",
+    "cooldown": "None",
+    "examples": ["/check exp"]
+  },
+  "check smelter": {
+    "title": "Smelter",
+    "description": "Check smelter level and coal costs.",
+    "usage": "/check smelter",
+    "category": "Slash • Checks",
+    "cooldown": "None",
+    "examples": ["/check smelter"]
+  },
+  "check brewing_stand": {
+    "title": "Brewing Stand",
+    "description": "See which potion tiers you can brew.",
+    "usage": "/check brewing_stand",
+    "category": "Slash • Checks",
+    "cooldown": "None",
+    "examples": ["/check brewing_stand"]
+  },
+  "check pockets": {
+    "title": "Pockets",
+    "description": "Check inventory slots and stack limits.",
+    "usage": "/check pockets",
+    "category": "Slash • Checks",
+    "cooldown": "None",
+    "examples": ["/check pockets"]
+  },
+  "check status": {
+    "title": "Status",
+    "description": "Check your active effect and strain.",
+    "usage": "/check status",
+    "category": "Slash • Checks",
+    "cooldown": "None",
+    "examples": ["/check status"]
+  },
+  "gamble flipcoin": {
+    "title": "Flipcoin",
+    "description": "Bet 1–5,000 chips on Heads or Tails.",
+    "usage": "/gamble flipcoin <bet> <choice>",
+    "category": "Slash • Gambling",
+    "cooldown": "None",
+    "examples": ["/gamble flipcoin 10 Heads"]
+  },
+  "gamble roulette": {
+    "title": "Roulette",
+    "description": "Bet 10–2,500 chips on a number from 0 to 9.",
+    "usage": "/gamble roulette <bet> <number>",
+    "category": "Slash • Gambling",
+    "cooldown": "None",
+    "examples": ["/gamble roulette 10 7"]
+  },
+  "gamble slots": {
+    "title": "Slots",
+    "description": "Spin for 10–2,000 chips.",
+    "usage": "/gamble slots <bet>",
+    "category": "Slash • Gambling",
+    "cooldown": "None",
+    "examples": ["/gamble slots 10"]
+  },
+  "gamble dungeon": {
+    "title": "Dungeon",
+    "description": "Risk 10–3,000 chips in a dungeon.",
+    "usage": "/gamble dungeon <bet> <area>",
+    "category": "Slash • Gambling",
+    "cooldown": "None",
+    "examples": ["/gamble dungeon 10 Caves"],
+    "notes": "Choose Caves, Tunnels, Ruins, Lair or Abyss."
   }
 }

@@ -1,655 +1,186 @@
-# Veyra Discord RPG Bot — Comprehensive Documentation
+# Veyra game guide
+
+[Command reference](#command-reference) · [Jobs](#jobs-and-energy) · [Trading](#inventory-and-trading) · [Crafting](#crafting-and-alchemy) · [Lootboxes](#lootboxes) · [Combat](#combat-and-gear) · [Quests](#quests) · [Progression](#progression-and-referrals) · [Games](#games-and-events) · [Developer reference](#developer-reference)
+
+## First session
+
+1. **Make friends.** Joining the guild can trigger a welcome in `#welcum` and invite tracking. Registration happens separately. Send `!helloVeyra` and answer **Yes** in the same channel within 30 seconds. Answering No or letting the prompt expire leaves you free to try again.
+2. **Unpack.** New players start with 150 energy, a Training Blade shard, one Purple Flowers item, two Bags of Gold and level 1 inventory and pockets. Each `!use Bag of Gold` adds 100G to the wallet. Repeating `!helloVeyra` checks friendship without awarding more gifts.
+3. **Pick a goal.** Check `/quest` before spending energy. Try `/work knight` for gold or `/work digger` for a chance at a lootbox. See `/check wallet` and `/check inventory` for the results.
+4. **Practice if you want.** Choose Battle in `/tutorial`. The five scripted rounds teach Attack, Block, Counter, Recover and Cast with practice gear. Only one lesson can run per player. Two minutes of inactivity ends it and clears its controls. Start again from round one. Completion is saved and the lesson is replayable. No tutorial reward is attached. A reminder before `/battle` does not block the challenge.
+
+## Command reference
+
+Use commands in a permitted guild channel. DMs carry notifications. Before registration, use `!helloVeyra` or `/help`. Prefix commands ignore case. A typo at the start of a message can automatically run the closest matching prefix command. Only `!flipcoin` can also run inside a sentence such as “Should I buy a burger? !flipcoin”.
+
+Angle brackets indicate a required value and square brackets indicate an optional one. Choose users and slash options in Discord. Use spaces in multiword prefix arguments, for example `!buy Rabbit Foot 2`.
+
+### Prefix commands
+
+| Command | Purpose |
+|---|---|
+| `!helloVeyra` | Register or check your friendship title and progress |
+| `!info <item>` | Read an item's description |
+| `!use <item>` | Consume one item |
+| `!buy <item> <quantity>` | Buy from the daily shop |
+| `!sell <item> <quantity>` | Sell an item wanted today or sell metal bars at fixed rates |
+| `!open <box>` | Open one Wooden, Stone, Iron or Platinum Box |
+| `!unlock <building>` | Buy the first level |
+| `!upgrade <building>` | Buy the next level |
+| `!ping` | Check that Veyra responds |
+| `!flipcoin` | Flip a coin for free |
+| `!play` | Start the four-stage guessing game |
+| `!solve_wordle` | Get Wordle suggestions in a thread |
+| `!bet <animal> <gold>` | Enter an open animal race |
+| `!buychips <pack_id>` | Exchange gold for a chip pack shown in `/casino` |
+| `!cashout <pack_id>` | Exchange chips for a gold offer shown in `/casino` |
+
+### Slash commands
+
+| Command | Purpose |
+|---|---|
+| `/help` | Browse command categories |
+| `/commandhelp <command_name>` | Look up usage and examples |
+| `/details <topic>` | Read a guide to one system |
+| `/tutorial battle` | Start or replay the optional battle lesson |
+| `/introduction` | Fill in a form to post to a configured introduction channel |
+| `/profile` | Browse your profile |
+| `/invite` | View referral progress and milestones |
+| `/check wallet` | Gold and chips |
+| `/check energy` | Current energy and regeneration cap |
+| `/check inventory [category]` | Browse or filter items |
+| `/check exp` | Level and EXP |
+| `/check smelter`, `/check brewing_stand` | Building capabilities |
+| `/check pockets` | Inventory and stack limits |
+| `/check status` | Active potion effect and strain |
+| `/work knight`, `/work digger`, `/work miner`, `/work explorer` | Spend energy on a job |
+| `/work thief <target>` | Attempt a robbery |
+| `/shop` | Today's stock and buyback offers |
+| `/transfer_gold <target_user> <amount>` | Send gold to a player or give gold to Veyra |
+| `/transfer_item <target> <item_name> <amount>` | Give an item to a player or Veyra |
+| `/find_item <item_name>` | Pay 25G for a recognized item's current sources |
+| `/create_listing <item_name> <quantity> <price>` | List items at a price per unit |
+| `/loadmarketplace` | Browse listings |
+| `/buy_from_marketplace <listing_id> <quantity>` | Buy from a listing |
+| `/delete_listing <listing_id>` | Cancel your listing and retrieve remaining stock |
+| `/smelt <bar_name> <amount>` | Convert ore and coal into bars |
+| `/brew <potion_name>` | Craft a potion by name or recipe ID |
+| `/quest` | View, skip or claim a timed objective |
+| `/leaderboard` | See the richest players |
+| `/loadout` | Select an owned weapon and spell |
+| `/campaign [delay]` | Fight the current stage with an optional 3–30 second delay between rounds |
+| `/open_to_battle` | Join free PvP matchmaking |
+| `/battle <target> <bet>` | Challenge another player for a positive gold stake |
+| `/wordle_hint` | Suggest a word using up to five guess and feedback pairs |
+| `/start_race` | Start an animal race |
+| `/casino` | View today's chip packs and cashout options |
+| `/gamble flipcoin <bet> <choice>` | Pick Heads or Tails |
+| `/gamble roulette <bet> <number>` | Pick 0–9 |
+| `/gamble slots <bet>` | Spin three reels |
+| `/gamble dungeon <bet> <area>` | Choose Caves, Tunnels, Ruins, Lair or Abyss |
+
+## Jobs and energy
+
+Energy regenerates by 1 every six minutes up to **35 + 15 × level**. Level 1 has a natural cap of 50. Starter energy and other grants can exceed the cap. Regeneration leaves overflow intact. Bread grants 100 energy.
+
+| Job | Energy | Outcome per attempt |
+|---|---:|---|
+| Knight | 55 | 40–90G |
+| Digger | 70 | 27% for 20G, 35% Wooden Box, 25% Stone Box, 10% Iron Box, 3% Platinum Box |
+| Miner | 70 | 10% for 25G, 27% Coal, 30% Copper Ore, 21% Iron Ore, 12% Silver Ore |
+| Explorer | 20 | One ordinary item, 85% Rare or 15% Common. Gear shards are excluded. |
+| Thief | 69 | A chance at gold or a 30G fine |
+
+Miner rolls the quantity independently for mineral rewards. The normal vein gives 3–6 units (97%) and the large vein gives 12–20 (3%). Leave space for minerals and Explorer finds before spending energy.
+
+### Thief
+
+Target another registered player. You need **30G on hand** to cover a possible fine. An invalid target, an active shield, insufficient gold for the fine or insufficient energy prevents the attempt. Targeting someone with less than 100G wastes 69 energy without triggering a roll or using Luck I.
+
+| Outcome | Thief | Target |
+|---|---|---|
+| Success | Gains 5–10% of the target's starting gold, capped at 300G. Counts as a completed job. | Loses 1% of starting gold, capped at **1,000G**. Gains six hours of protection against everyone. |
+| Failure | Pays 30G | Keeps all gold and receives no shield |
 
-<img src="banner.png" width="100%" />
+Amounts round down. The two wallet changes are calculated independently. At 2,000G, a target loses 20G on a successful 7.5% roll and the thief gains 150G. Even a target with 1,000,000G loses at most 1,000G.
 
-![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)
-![Status](https://img.shields.io/badge/Status-WIP-yellow)
-![License](https://img.shields.io/badge/License-MIT-green)
-![Built With Love](https://img.shields.io/badge/Built%20With-Love-purple)
+The base success chance is 50%. **Potion of Luck I** raises it to 90% and the thief's reward cap to 500G for the next actual roll, win or lose. It leaves the target's loss formula unchanged. Protection persists across restarts.
 
-> **A comprehensive Discord RPG bot featuring economy, combat, crafting, and social systems — all designed to simulate a living world inside your server.**
+## Inventory and trading
 
----
+Inventory level controls the number of distinct item types. Levels 1–7 grant 20, 30, 40, 55, 60, 68 and 70 slots. Pockets control the quantity per stack. Some system rewards allow overflow.
 
-## Table of Contents
+| Pockets | Items | Potions | Minerals | Boxes | Shards |
+|---|---:|---:|---:|---:|---:|
+| 1 | 10 | 1 | 20 | 2 | 50 |
+| 2 | 20 | 2 | 30 | 5 | 100 |
+| 3 | 40 | 3 | 35 | 10 | 200 |
+| 4 | 50 | 4 | 40 | 12 | 300 |
+| 5 | 100 | 5 | 50 | 15 | 500 |
 
-1. [Overview](#overview)
-2. [Getting Started](#getting-started)
-3. [Core Systems](#core-systems)
-   - [Registration & Onboarding](#registration--onboarding)
-   - [Economy System](#economy-system)
-   - [Inventory System](#inventory-system)
-   - [Shop & Marketplace](#shop--marketplace)
-   - [Combat System](#combat-system)
-   - [Jobs System](#jobs-system)
-   - [Crafting & Upgrades](#crafting--upgrades)
-   - [Alchemy System](#alchemy-system)
-   - [Lootbox System](#lootbox-system)
-   - [Quest System](#quest-system)
-   - [Experience & Leveling](#experience--leveling)
-   - [Friendship System](#friendship-system)
-   - [Mini-Games](#mini-games)
-   - [Gambling & Racing](#gambling--racing)
-   - [Casino System](#casino-system)
-  - [Lottery System](#lottery-system)
-4. [Items & Rarities](#items--rarities)
-5. [Weapons & Spells](#weapons--spells)
-6. [Command Reference](#command-reference)
-7. [Developer Reference](#developer-reference)
-8. [System Interactions](#system-interactions)
-9. [Gameplay Loops](#gameplay-loops)
+**Transfers.** The sender pays the amount entered. The recipient gets that amount minus a 5% fee rounded down. Sending 19G delivers 19G, while 20G delivers 19G. Gifts to Veyra follow the [friendship rules](#progression-and-referrals).
 
----
+**Daily shop.** The shop selects up to six Common, Rare or Epic items, then up to five different buyback items including possible Legendaries. Both lists rotate at midnight UTC. The fifth buyback slot gets a 1.3–2.2× multiplier rounded down.
 
-## Overview
+| Rarity | Standard price range |
+|---|---:|
+| Common | 5–10G |
+| Rare | 15–22G |
+| Epic | 50–70G |
+| Legendary | 200–280G for buyback |
 
-**Veyra** is a modular, AI-integrated Discord bot that combines utility, RPG systems, social simulation, and procedural dialogue. The bot is built using:
+A fixed catalogue price overrides the range when buying from the shop. Buyback uses rarity. The shop does not stock Bread, Hint Keys, Potions of EXP or Jars of EXP for purchase. Bag of Gold and gear shards are excluded from both lists. Bars have their own sale prices.
 
-- **Language:** Python 3.11
-- **Framework:** Pycord (py-cord 2.6.1)
-- **ORM:** SQLAlchemy 2.0
-- **Database:** PostgreSQL
-- **Scheduler:** APScheduler (for background jobs)
+**Marketplace.** Each seller can have four active listings and create up to two per hour. Listing takes the items out of your inventory. Buyers pay the listed unit price times quantity. The seller receives 93% of the total rounded down. Keep room to reclaim stock before cancelling. Account-bound shards cannot be listed or transferred.
 
-### Key Features
+## Crafting and alchemy
 
-| Feature | Description |
-|---------|-------------|
-| **Economy** | Gold-based currency with wallets, transfers, and dynamic pricing |
-| **Combat** | Turn-based 1v1 PvP and PvE campaign battles with weapons/spells |
-| **Marketplace** | Player-driven trading with escrow and fee systems |
-| **Jobs** | Energy-based work system with rewards (knight, digger, miner, thief, explorer) |
-| **Crafting** | Ore smelting with upgradable buildings |
-| **Lootboxes** | Tiered reward boxes with rarity-based drops |
-| **Quests** | Time-limited objective quests (battle, jobs, casino, market, crafting) |
-| **Mini-Games** | Wordle solver, number guessing, coin flip, animal racing |
-| **Casino** | Chip-based gambling with slots, roulette, coin flip, and dungeon raid |
-| **Lottery** | Daily ticket lottery with weekday/weekend ticket counts |
-| **Friendship** | Relationship leveling with Veyra through interactions |
-| **AI Chat** | Mention-triggered conversation with an external service (off by default) |
+### Smelting
 
----
+Use `!unlock smelter`, then `/smelt copper 1` to make one Copper Bar. Each bar consumes five matching ores and the coal below. Use `!sell Copper Bar 1` to sell it. Use `!upgrade smelter` to raise the building's level.
 
-## Getting Started
-
-### Installation
-
-```bash
-git clone https://github.com/Sylver-Icy/Veyra.git
-cd Veyra
-pip install -r requirements.txt
-```
-
-### Configuration
-
-1. Create a `veyra.env` file with the following:
-   ```env
-   DISCORD_TOKEN=your_discord_bot_token
-   DB_URL=postgresql+psycopg2://user:password@host:5432/veyra
-
-   # Optional
-   TEST_DB_URL=postgresql+psycopg2://user:password@host:5432/veyra_test
-   ENABLE_TALK_TO_VEYRA=false
-   CONVO_MODEL_URL=http://127.0.0.1:8000/chat
-   CONVO_MODEL_API_KEY=your_conversation_service_key
-   ```
-
-   Set `ENABLE_TALK_TO_VEYRA=true` and supply `CONVO_MODEL_API_KEY` to enable external conversation. With the flag off, the bot only needs the Discord and database settings for normal operation.
-
-2. Create the PostgreSQL database. At startup, Veyra applies pending migrations and then loads the core seed data. An existing database gets a verified pre-migration archive before upgrades. See [database operations](deploy/backups.md) for the standalone setup command, daily backups, and restoration.
-
-3. Start the bot:
-   ```bash
-   python veyra.py
-   ```
-
-### Runtime Overview
-
-| Component | Purpose | Entry Point |
-|-----------|---------|-------------|
-| Discord bot | Commands, events, tutorial, scheduler bootstrap | `python veyra.py` |
-| Database migrations | Checks the revision, backs up an existing database if needed, and applies pending migrations | `python veyra.py` or `python database/dbsetup.py` |
-| Conversation service | Optional external chat backend for mention replies | `ENABLE_TALK_TO_VEYRA=true` |
-
-```mermaid
-flowchart LR
-    A["Discord Server"] --> B["Veyra Bot (veyra.py)"]
-    B --> C["PostgreSQL"]
-    B --> D["APScheduler Jobs"]
-    B --> E["Optional Conversation Service"]
-```
-
-### First Steps for Players
-
-1. Use `!helloVeyra` to register and become friends with Veyra
-2. Complete the interactive tutorial (guided step-by-step)
-3. Use `/help` or `/commandhelp <command_name>` for assistance
-
----
-
-## Core Systems
-
-### Registration & Onboarding
-
-#### How It Works
-
-Players must register before using most commands. Registration is handled through the `!helloVeyra` command.
-
-**Registration Process:**
-1. Player uses `!helloVeyra`
-2. Veyra asks "Wanna be frnds with me? (Yes/No)"
-3. If "Yes": Player is registered with:
-   - A new user record in the database
-   - An empty wallet
-   - 2× Bag of Gold (item ID 183) as a starter gift
-   - 150 starting energy
-4. A guided tutorial begins
-
-**Tutorial Flow:**
-The tutorial system (`tutorial_services.py`) guides new players through:
-
-| State | Task | Description |
-|-------|------|-------------|
-| NOT_STARTED | - | Initial state |
-| CHECK_WALLET | `/check wallet` | Learn to check your gold |
-| PLAY | `!play` | Play the number guessing game |
-| OPEN_SHOP | `/shop` | View the shop system |
-| WORK | `/work <job>` | Perform your first job |
-| COMPLETED | - | Tutorial finished |
-
-The tutorial currently uses a mixed command set:
-- Registration, `!play`, and `!use` are still prefix commands
-- Wallet, shop, and work steps use slash commands
-
-**Technical Details:**
-- User state stored in `users.tutorial_state` column
-- Tutorial guards block commands until the current step is completed
-- Tutorial can be bypassed by setting `tutorial_state = -1`
-
----
-
-### Economy System
-
-The economy is gold-based with multiple sources and sinks to maintain balance.
-
-#### Gold Sources
-- **Jobs:** Knight (40-90g), Digger (20g + lootboxes), Miner (25g + ores), Thief (10% steal)
-- **Quests:** Delivery rewards (10-1200g based on rarity/streak)
-- **Lootboxes:** Gold drops (3-500g based on tier)
-- **Marketplace sales:** Sell items to other players
-- **Shop buyback:** Sell items to the daily shop
-- **Battle victories:** Winner takes 90% of total pot
-- **Racing winnings:** Proportional payout from prize pool
-- **Usable items:** Bag of Gold grants 100g
-- **Campaign rewards:** Gold rewards for clearing stages
-
-#### Gold Sinks
-- **Shop purchases:** Buy items from daily shop
-- **Marketplace purchases:** Buy from player listings
-- **Battle bets:** Entry stakes for PvP
-- **Racing bets:** Wagers on animal races
-- **Transfers:** Gold sent to other players or donated to Veyra
-- **Marketplace fees:** 7% seller fee on sales
-- **Building purchases:** Unlock/upgrade crafting buildings
-- **Smelting costs:** Coal consumed during crafting
-
-#### Transfer Behavior
-
-| Surface | Current Behavior |
-|---------|------------------|
-| Discord command (`/transfer_gold`) | Sends 95% of the entered amount to the recipient and uses that same net amount for the wallet mutation path |
-
-#### Key Functions
-
-| Function | Description |
-|----------|-------------|
-| `add_gold(user_id, amount)` | Add gold to user's wallet |
-| `remove_gold(user_id, amount)` | Remove gold (raises error if insufficient) |
-| `check_wallet(user_id)` | Returns current gold balance |
-| `get_richest_users(limit)` | Returns top N users by gold |
-
-#### Leaderboard
-
-A `/leaderboard` command shows the top 10 richest users. Weekly leaderboards are posted automatically every Sunday at midnight UTC.
-
-#### Loan System
-
-Players can take loans to get quick gold, with repayment required within a set term.
-
-**Starter Loan:**
-- One-time loan currently exposed through the Discord UI
-- Amount: 2,000 gold
-- Repayment: 2,000 gold (no interest)
-- Term: 7 days
-- Use `/loan` to take, `!repayloan` to repay
-
-**Failure to Repay:**
-- Hurts your credit score
-- Locks you out of future loans
-- DM reminders sent 2 days before due date
-
-**Additional Loan Packs:**
-
-| Status | Notes |
-|--------|-------|
-| Defined in code | Multiple higher-tier loan packs are declared in `domain/loans/rules.py` |
-| Exposed in Discord today | Only the starter pack is currently wired into the slash-command flow |
-
----
-
-### Inventory System
-
-Players can collect, trade, and use items stored in their inventory.
-
-#### Item Properties
-
-Each item in the database (`items` table) has:
-
-| Property | Description |
-|----------|-------------|
-| `item_id` | Unique identifier |
-| `item_name` | Display name |
-| `item_description` | Flavor text |
-| `item_rarity` | Common, Rare, Epic, Legendary, Paragon |
-| `item_icon` | Emoji or image reference |
-| `item_price` | Base value |
-| `item_usable` | Whether the item can be consumed |
-| `item_durability` | *Optional* durability stat (currently unused) |
-
-#### Inventory Commands
-
-| Command | Description |
-|---------|-------------|
-| `/check inventory` | View your items (paginated) |
-| `!info <item>` | Get detailed info about any item |
-| `!use <item>` | Use a consumable item |
-| `/transfer_item` | Give items to another player |
-| `/find_item <item>` | Discover currently available item sources (shop/marketplace/players) |
-
-#### Usable Items
-
-Defined in `utils/usable_items.py`:
-
-| Item | Effect |
-|------|--------|
-| Potion of EXP | +500 EXP |
-| Jar of EXP | +2000 EXP |
-| Bag of Gold | +100 Gold |
-| Bread | +100 Energy |
-| Hint Key | Activates hint in number guessing game |
-| Potion Of Faster Recovery I | Applies energy regeneration effect (+2 energy per regen tick for 18 hours) |
-| Potion Of Faster Recovery II | Applies energy regeneration effect (+5 energy per regen tick for 10 hours) |
-| Potion Of Faster Recovery III | +150-200 Energy instantly |
-| Potion Of Luck I | Applies luck effect (enhanced thief job: 90% success rate, 500g max steal for 24 hours) |
-| Potion Of Luck II | Applies luck effect (reduces casino losses by 10% for 24 hours) |
-| Potion Of Luck III | 80% chance to upgrade Iron Box → Platinum Box, 20% to downgrade to Stone Box |
-| Potion Of Love I | Cannot be used; gift to others to express love |
-| Potion Of Hatred I | Cannot be used; gift to others to express hate | |
-
-#### Item Name Resolution
-
-The system uses fuzzy matching (`rapidfuzz`) to suggest corrections for misspelled item names. Item name-to-ID mapping is cached in `utils/itemname_to_id.py`.
-
----
-
-### Shop & Marketplace
-
-Veyra features two distinct trading systems:  a bot-run **Shop** and a player-driven **Marketplace**.
-
-#### Daily Shop
-
-The shop rotates daily at midnight UTC with:
-- **Sell Section:** 6 random items (Common/Rare/Epic) that players can buy
-- **Buyback Section:** 5 items (Common/Rare/Epic/Legendary) that players can sell
-  - The 5th item has a 1. 3-2. 2x bonus multiplier on its price
-
-**Shop Pricing:**
-
-| Rarity | Buy Price Range | Buyback Range |
-|--------|-----------------|---------------|
-| Common | 5-10g | 5-10g |
-| Rare | 15-22g | 15-22g |
-| Epic | 50-70g | 50-70g |
-| Legendary | 200-280g | 200-280g |
-| Paragon | 600-900g | 600-900g |
-
-**Shop Commands:**
-
-| Command | Description |
-|---------|-------------|
-| `/shop` | View today's shop (shows both sections) |
-| `!buy <item> <qty>` | Purchase items from the sell section |
-| `!sell <item> <qty>` | Sell items to the buyback section |
-
-#### Player Marketplace
-
-The marketplace allows players to create listings for other players to buy.
-
-**How It Works:**
-1. **Creating a listing:** Items are taken from your inventory and held in escrow
-2. **Buying:** Buyer pays gold → seller receives 93% (7% fee) → buyer gets items
-3. **Deleting:** Items are refunded to the seller's inventory
-
-**Marketplace Commands:**
-
-| Command | Description |
-|---------|-------------|
-| `/create_listing` | List items for sale (max 4 active listings) |
-| `/loadmarketplace` | Browse all active listings |
-| `/buy_from_marketplace <id> <qty>` | Purchase from a listing |
-| `/delete_listing <id>` | Remove your listing and refund items |
-
----
-
-### Combat System
-
-Veyra features a sophisticated turn-based combat system with PvP (1v1 battles) and PvE (campaign mode).
-
-#### Battle Mechanics
-
-**Core Stats:**
-
-| Stat | Base Value | Description |
-|------|------------|-------------|
-| HP | 40 + weapon bonus | Health points; 0 = defeat |
-| Attack | 5 + weapon bonus | Damage output |
-| Defense | 10 + weapon bonus | Damage reduction percentage |
-| Speed | 10 + weapon bonus | Turn order; affects block/counter success |
-| Mana | 10 + weapon bonus | Required for casting spells |
-| Frost | 0 | Accumulates; at 10, triggers 50% HP damage |
-
-**Stances (Actions):**
-
-Each round, players choose one of five stances:
-
-| Stance | Description |
-|--------|-------------|
-| **Attack** | Deal damage based on Attack stat.|
-| **Block** | Reduce incoming damage by 70%. Gain defense on success.  Fails if too slow.  |
-| **Counter** | Reflect 50% of damage if opponent attacks. Penalties if wrong guess. |
-| **Recover** | Regenerate HP or Mana (alternates). Only works if opponent is defensive. |
-| **Cast** | Use your equipped spell (costs Mana). |
-
-**Stance Interactions Matrix:**
-
-| P1 \ P2 | Attack | Block | Counter | Recover | Cast |
-|---------|--------|-------|---------|---------|------|
-| Attack | Both deal damage (faster goes first) | P1 blocked | P1 countered | P2 interrupted, takes damage | P2 casts if faster |
-| Block | P1 blocks P2 | Both lose 7 HP | P1: -2 HP, P2: -4 speed | P2 recovers, P1 loses defense | P2 casts |
-| Counter | P2 countered | P1: -4 speed, P2: -2 HP | Both lose 10 defense | P2 recovers, P1 penalized | P2 casts |
-| Recover | P1 interrupted | P1 recovers, P2 loses defense | P1 recovers, P2 penalized | Both fail | P2 casts |
-| Cast | P1 casts | P1 casts | P1 casts | P1 casts | Faster caster wins; other loses 5 mana |
-
-**Status Effects:**
-
-| Effect | Duration | Per-Round Effect |
-|--------|----------|------------------|
-| Nightfall | 5 rounds | Random stat reduced (attack: -1, speed: -1, mana: -2, hp: -3, defense: -5) |
-| Large Heal | 4 rounds | Heal 4 HP per round |
-| Frostbite | Accumulates | At 10 stacks: 50% current HP damage |
-| Veil of Darkness | 4 rounds | Incoming attack damage reduced by 60% |
-
-**Timeout Penalty:**
-- If a player doesn't choose within 50 seconds:  -25 HP penalty
-- Default action becomes "Attack"
-
-#### PvP Battles
-
-**Starting a Battle:**
-```
-/battle @opponent <bet_amount>
-```
-
-1.  Challenger's bet is deducted immediately
-2. Target receives a challenge embed with Accept/Decline buttons
-3. If accepted, target's bet is also deducted
-4. Battle begins with alternating rounds
-5. Winner receives 90% of total pot (10% Veyra fee)
-
-**Loadout System:**
-Players can customize their weapon and spell:
-```
-/loadout
-```
-
-#### PvE Campaign
-
-Campaign Mode is a solo progression system where players fight against AI opponents across 15 stages of increasing difficulty. Stages 1-10 feature Veyra as the opponent, while stages 11-15 introduce Bardok, a new challenging enemy. Each stage requires defeating the opponent to advance, with unique rewards granted upon completion.
-
-**Starting a Campaign Battle:**
-```
-/campaign
-```
-
-**How Campaign Mode Works:**
-- Players fight using their own loadout (weapon + spell)
-- The opponent's loadout and stats are determined by your current campaign stage
-- Combat uses the same turn-based mechanics as PvP battles
-- Veyra (stages 1-10) and Bardok (stages 11-15) are controlled by AI that adapts strategy based on equipped weapons and your play patterns
-- Defeat the opponent to advance to the next stage and claim rewards
-- You cannot start a new campaign battle while already in an active battle
-
-**Campaign Stages 1-10 (Veyra):**
-
-| Stage | Veyra's Weapon | Veyra's Spell | Bonus HP | Bonus Mana |
-|-------|----------------|---------------|----------|------------|
-| 1 | Training Blade | Fireball | -25 | -5 |
-| 2 | Moon Slasher | Frostbite | -10 | -2 |
-| 3 | Training Blade | Erdtree Blessing | 0 | 0 |
-| 4 | Moon Slasher | Frostbite | +5 | 0 |
-| 5 | Elephant Hammer | Erdtree Blessing | +5 | 0 |
-| 6 | Eternal Tome | Nightfall | +10 | +5 |
-| 7 | Training Blade | Heavyshot | +15 | +5 |
-| 8 | Dark Blade | Fireball | +15 | 0 |
-| 9 | Moon Slasher | Frostbite | +22 | +8 |
-| 10 | Veyra's Grimoire | Veil of Darkness | +25 | +10 |
-
-**Campaign Stages 11-15 (Bardok):**
-
-| Stage | Bardok's Weapon | Bardok's Spell | Bonus HP | Bonus Mana | Special Mechanic |
-|-------|-----------------|----------------|----------|------------|------------------|
-| 11 | Bardok's Claymore | Nightfall | +10 | +5 | - |
-| 12 | Bardok's Claymore | Earthquake | +15 | +15 | - |
-| 13 | Bardok's Claymore | Earthquake | +5 | +5 | Gains attack if you repeat the same stance |
-| 14 | Bardok's Claymore | Earthquake | +5 | +10 | Lava Arena: periodic fire damage |
-| 15 | Moon Slasher | Fireball | +10 | +15 | Frozen Arena: ice effects |
-
-**Campaign Rewards:**
-
-| Stage | Reward |
-|-------|--------|
-| 1 | 40 Gold |
-| 2 | 1× Wooden Box |
-| 3 | 100 Gold |
-| 4 | 250 Gold |
-| 5 | 2× Stone Box |
-| 6 | 4× Bag of Gold |
-| 7 | 5× Hint Key |
-| 8 | 2× Iron Box |
-| 9 | 1× Platinum Box |
-| 10 | **Unlocks Veyra's Grimoire & Veil of Darkness** |
-| 11 | 1× Potion of Energy Regen II |
-| 12 | 5× Flasks |
-| 13 | 3× Hint Key |
-| 14 | 2× Potion of Luck III |
-| 15 | 1× Potion of Hatred |
-
-**Campaign Completion:**
-- Reaching campaign stage 10 unlocks **Veyra's Grimoire** and **Veil of Darkness** in the loadout rules
-- Reaching campaign stage 15 unlocks **Bardok's Claymore** in the loadout rules
-- Once Stage 15 is cleared, your stored stage advances to 16 and `/campaign` shows the completion message
-- `Earthquake` is currently available in the spell rules without an extra campaign-stage gate
-- Campaign progress is saved per-user in the database
-
-**Tips for Campaign:**
-- Early stages are easier with weaker opponent stats (negative bonuses)
-- Stage difficulty ramps up with opponents gaining HP/Mana bonuses
-- Study opponent weapon effects to anticipate their strategy (e.g., Moon Slasher builds Frost)
-- Bardok stages (11-15) introduce new mechanics like arena effects and stance penalties
-
----
-
-### Jobs System
-
-Jobs are energy-based activities that generate resources.
-
-#### Energy System
-
-- **Maximum Energy:** 35 + (15 × level)
-- **Regeneration:** +1 energy every 6 minutes (via scheduled job)
-- **Level-up bonus:** +15 energy on level up
-
-#### Available Jobs
-
-| Job | Energy Cost | Rewards | Notes |
-|-----|-------------|---------|-------|
-| **Knight** | 55 | 40-90 gold | Reliable gold income |
-| **Digger** | 70 | Lootboxes or 20 gold | See drop rates below |
-| **Miner** | 70 | Ores or 25 gold | See drop rates below |
-| **Thief** | 69 | Steal 5-10% of target's gold (max 300g) | 50% success rate; -30g fine on fail; target loses 1% of wealth; 6h robbery shield |
-| **Explorer** | 20 | Random Common/Rare item | 85% Rare, 15% Common |
-
-**Digger Drop Rates:**
-- Gold: 27%
-- Wooden Box: 35%
-- Stone Box: 25%
-- Iron Box: 10%
-- Platinum Box: 3%
-
-**Miner Drop Rates:**
-- Gold: 10%
-- Coal: 27%
-- Copper Ore: 30%
-- Iron Ore: 21%
-- Silver Ore: 12%
-
-**Miner Ore Quantities:**
-- Normal (97% chance): 3-6 ores
-- Bonus (3% chance): 12-20 ores
-
-**Commands:**
-```
-/work knight
-/work digger
-/work miner
-/work explorer
-/work thief @target
-/check energy
-```
-
----
-
-### Crafting & Upgrades
-
-#### Smelting
-
-Convert raw ores into bars using the `/smelt` command.
-
-**Smelting Recipes:**
-
-| Bar | Required Ore | Ore Amount |
-|-----|--------------|------------|
-| Copper Bar | Copper Ore | 5 per bar |
-| Iron Bar | Iron Ore | 5 per bar |
-| Silver Bar | Silver Ore | 5 per bar |
-
-**Coal Cost by Smelter Level:**
-
-| Level | Allowed Bars | Coal per Bar |
-|-------|--------------|--------------|
-| 1 | Copper only | 5 |
-| 2 | Copper, Iron | 4 |
-| 3 | Copper, Iron | 4 |
+| Smelter level | Metals | Coal per bar |
+|---|---|---:|
+| 1 | Copper | 5 |
+| 2–3 | Copper, Iron | 4 |
 | 4 | Copper, Iron | 3 |
 | 5 | Copper, Iron, Silver | 3 |
 | 6 | Copper, Iron, Silver | 2 |
 | 7 | Copper, Iron, Silver | 1 |
 
-**Bar Sell Prices:**
-- Copper Bar:  50g
-- Iron Bar:  150g
-- Silver Bar: 450g
+Fixed sale prices are 50G for Copper, 150G for Iron and 450G for Silver.
 
-#### Building System
+### Brewing
 
-Players can unlock and upgrade buildings (currently:  Smelter, Inventory, Pockets, Brewing Stand).
+Use `!unlock brewing stand` and raise its level to the recipe tier or higher. `/brew 195` makes one Potion of Luck I. Each recipe needs **one Empty Flask** plus the listed ingredients. Use `!use Potion of Luck I` to drink it.
 
-**Commands:**
-```
-!unlock <building>    # Purchase a building (level 1)
-!upgrade <building>   # Upgrade to next level (requires gold)
-```
+| Potion | ID | Tier | Additional ingredients | Effect |
+|---|---:|---:|---|---|
+| Faster Recovery I | 192 | 1 | 4 Coal, 6 Copper Ore, 2 Deer Horn | 2 energy per tick for 18 hours, +35 strain |
+| Faster Recovery II | 193 | 2 | 5 Coal, 30 Copper Ore, 6 Iron Ore, 4 Mana Berries | 5 energy per tick for 10 hours, +52 strain |
+| Faster Recovery III | 194 | 3 | 11 Coal, 1 Iron Bar, 6 Silver Ore, 1 Dragon Egg | 150–200 energy immediately |
+| Luck I | 195 | 1 | 1 Rabbit Foot, 4 Scraps | Next robbery roll within 24 hours gets improved odds and cap, +32 strain |
+| Luck II | 196 | 2 | 4 Rabbit Foot, 2 Slime in jar, 7 Apples | Next casino loss within 24 hours costs 90% of the usual chips rounded down, +62 strain |
+| Luck III | 197 | 3 | 8 Rabbit Foot, 5 Shiny Rugs, 10 Ancient Cheese, 3 Abyssal Feather | Transforms one Iron Box immediately into Platinum (80%) or Stone (20%) |
+| Love I | 198 | 1 | 20 Apples, 9 Rare Candy, 5 Lanter | Social gift |
+| Hatred I | 199 | 2 | 9 Coal, 16 Iron Ore, 20 Silver Ore | Social gift |
 
-**Technical Details:**
-- Building definitions stored in `upgrade_definitions` table
-- User upgrades stored in `user_upgrades` table
-- Each level has defined cost and effect description
+Timed potions replace the current effect. The current strain is the percentage chance that a timed potion fails, up to 100%. A failed drink consumes the potion. A successful drink adds its strain. Strain decays by one every 25 minutes. Check `/check status` before drinking another.
 
----
+The instant tier III effects bypass the timed potion system. **Have an Iron Box before using Luck III.** The potion is consumed even if you have no box. Gift Love and Hatred with `/transfer_item`. Using them yourself spends the item without a buff.
 
-### Alchemy System
+## Lootboxes
 
-The alchemy system allows players to craft potions with various effects using a Brewing Stand.
-
-#### Requirements
-
-- Players must own a **Brewing Stand** building (`!unlock brewing stand`)
-- Brewing Stand level determines which potion tiers can be crafted:
-  - Level 1: Tier 1 potions
-  - Level 2: Tier 1-2 potions
-  - Level 3: Tier 1-3 potions
-
-#### Available Potions
-
-| Potion | Tier | Effect | Duration | Strain | Key Ingredients |
-|--------|------|--------|----------|--------|-----------------|
-| Potion Of Faster Recovery I | 1 | +2 energy per regen tick | 18 hours | 35 | Flask, Coal, Copper Ore, Deer Horn |
-| Potion Of Faster Recovery II | 2 | +5 energy per regen tick | 10 hours | 52 | Flask, Coal, Copper Ore, Iron Ore, Mana Berries |
-| Potion Of Faster Recovery III | 3 | +150-200 energy instantly | Instant | 75 | Flask, Coal, Iron Bar, Silver Ore, Dragon Egg |
-| Potion Of Luck I | 1 | Enhanced thief job success (90% rate, 500g max) | 24 hours | 32 | Flask, Rabbit Foot, Scraps |
-| Potion Of Luck II | 2 | Reduces casino losses by 10% | 24 hours | 62 | Flask, Rabbit Foot, Slime in jar, Apples |
-| Potion Of Luck III | 3 | 80% chance to upgrade Iron Box → Platinum Box (20% to Stone Box) | Instant | 70 | Flask, Rabbit Foot, Shiny Rugs, Ancient Cheese, Abyssal Feather |
-| Potion Of Love I | 1 | Gift item (cannot be used by self) | 1 hour | 12 | Flask, Apples, Rare Candy, Lanter |
-| Potion Of Hatred I | 2 | Gift item (cannot be used by self) | - | 42 | Flask, Coal, Iron Ore, Silver Ore |
-
-#### Strain System
-
-Using potions accumulates **strain** on your body:
-- Each potion adds strain when consumed
-- Strain value (0-100) equals % chance next potion use fails
-- If a potion fails, it is wasted and has no effect
-- Strain decays by 1 point every 25 minutes (scheduled decay)
-
-**Strain Status Messages:**
-- 0: "Your body feels normal. No lingering side effects remain."
-- 1-10: "You feel mostly fine. A slight dizziness lingers, but another potion should be safe."
-- 11-30: "Your head feels light and your body is warm. Drinking more might start to feel uncomfortable."
-- 31-60: "Your stomach churns and your vision blurs slightly. Another potion could make things worse."
-- 61-89: "You feel nauseous, weak, and unsteady. Drinking another potion is risky."
-- 90+: "You are extremely sick. Your body is rejecting the toxins. Drinking another potion could make you faint."
-
-**Commands:**
-```
-/brew <potion_name_or_id>   # Craft a potion
-!use <potion_name>          # Use a potion
-```
-
----
-
-### Lootbox System
-
-Lootboxes contain gold and random items based on rarity tiers.
-
-#### Lootbox Types
+Use `!open Wooden Box` or another box name. The first roll always gives gold. Each remaining roll picks a rarity and then an eligible ordinary item or gear shard. A box tries up to ten times to find a new item name for each roll. It skips the roll if all attempts fail.
 
 | Box | Gold Range | Rolls | Drop Rates |
 |-----|------------|-------|------------|
-| **Wooden** | 12-32g | 1-2 (85%/15%) | Common: 88%, Rare: 10%, Epic: 2% |
-| **Stone** | 60-122g | 1-2 (60%/40%) | Common: 67%, Rare: 28%, Epic: 5% |
-| **Iron** | 200-310g | 1-3 (13%/70%/17%) | Common: 48%, Rare: 37%, Epic: 15% |
-| **Platinum** | 400-800g | 3-6 (33%/38%/20%/9%) | Common: 21%, Rare: 50%, Epic: 25%, Legendary: 4% |
+| **Wooden** | 12-32G | 1-2 (85%/15%) | Common 88%, Rare 10%, Epic 2% |
+| **Stone** | 60-122G | 1-2 (60%/40%) | Common 67%, Rare 28%, Epic 5% |
+| **Iron** | 200-310G | 1-3 (13%/70%/17%) | Common 48%, Rare 37%, Epic 15% |
+| **Platinum** | 400-800G | 3-6 (33%/38%/20%/9%) | Common 21%, Rare 50%, Epic 25%, Legendary 4% |
 
-#### Item Quantities per Box/Rarity
+### Quantity per additional roll
 
 | Box | Common | Rare | Epic | Legendary |
 |-----|--------|------|------|-----------|
@@ -658,128 +189,104 @@ Lootboxes contain gold and random items based on rarity tiers.
 | Iron | 2-5 | 1-3 | 1-2 | - |
 | Platinum | 4-7 | 3-6 | 1-3 | 1 |
 
-**Command:**
-```
-!open <box_name>
-```
+## Combat and gear
 
----
+**Free PvP.** Use `/open_to_battle` without arguments. A queued match moves no gold. A win still counts toward battle statistics and PvP quests.
 
-### Quest System
+**Direct challenge.** Use `/battle @player 100`. The stake is per player. A declined or expired challenge costs nothing. On acceptance, both players must be available and able to fund the stake. The bot reserves both stakes together. The winner receives 90% of the combined pot rounded down, including the return of their own stake. A 100G challenge therefore pays 180G for a net gain of 80G. A double knockout pays neither player. The recovery job refunds expired, unsettled wagers after interruptions.
 
-The quest system provides rotating, time-limited objective quests.
+**Loadout.** Start with a Training Blade and no spell. Equip gear in `/loadout` by holding at least one matching shard. Equipping leaves the shard in inventory. Losing the last copy of equipped gear removes access on the next loadout check. The fallback is the Training Blade for a missing weapon and no spell for a missing spell. Eligible shards can drop from lootboxes or change hands through trades. The account-bound Grimoire and Claymore come from campaign victories.
 
-#### How Quests Work
+### Rounds
 
-1. Use `/quest` to view your current quest
-2. Complete objective-based progress requirements before expiry
-3. Claim rewards when complete (gold, EXP, and/or items depending on quest)
-4. If your active quest expires, use the quest message action to generate a new one
+Both fighters choose a stance each round. In regular combat a missed 50-second turn defaults to Attack and costs an additional 25 HP. Base stats are 40 HP, 5 attack, 10 defense, 10 speed and 10 mana before weapon bonuses.
 
-**Quest Structure:**
-- Every quest has a `type`, `target`, `duration_hours`, and reward bundle
-- Progress is automatically updated by gameplay events (jobs, battles, lootbox opens, casino plays, market activity, smelting, brewing, etc.)
-- Expired or claimed quests roll into new quests via the `/quest` flow
+| Move | When to use it |
+|---|---|
+| Attack | Interrupt Recover. In an attack exchange the faster fighter strikes first. |
+| Block | Predict Attack to reduce damage and build defense. Speed can affect success. |
+| Counter | Read an Attack and reflect damage. A bad read can cost stats. |
+| Recover | Restore HP or mana against defensive moves. |
+| Cast | Use an equipped spell with enough mana. |
 
-**Current Quest Types (examples):**
+At 10 Frost, the fighter loses half their current HP rounded down. Nightfall reduces one positive stat per tick. Large Heal restores 4 HP per tick when healing is available.
 
-| Quest Type | Example Objective |
-|------------|-------------------|
-| `BATTLE_WIN` | Win a set number of battles |
-| `BATTLE_WIN_STREAK` | Win consecutive battles without losses |
-| `JOB_COMPLETE` | Complete jobs (knight/digger/miner/explorer/thief) |
-| `LOOTBOX_OPEN` | Open lootboxes of any tier |
-| `CASINO_PLAY` | Play casino games a target number of times |
-| `GOLD_EARN` | Earn total gold from any source |
-| `GOLD_SPEND` | Spend total gold on systems like shop/market/upgrades |
-| `ITEM_SELL` | Sell listings/items in marketplace flow |
-| `ITEM_BUY` | Buy items from marketplace |
-| `SMELT` | Smelt bars from ores |
-| `BREW_POTION` | Craft potions at brewing stand |
+### Weapon bonuses
 
-**Reward Format:**
-- Quests can grant any combination of:
-  - Gold
-  - EXP
-  - Items (e.g., Wooden/Stone/Iron/Platinum boxes, Coal)
+| Weapon | Attack | HP | Defense | Speed | Mana | Special Effect |
+|--------|--------|-----|---------|-------|------|----------------|
+| **Training Blade** | +5 | - | - | - | - | +1 Attack on each hit |
+| **Moon Slasher** | +2 | +5 | +8 | +3 | +1 | +4 Frost on hit |
+| **Dark Blade** | +8 | - | - | - | - | On hit, disables healing for both players |
+| **Elephant Hammer** | +3 | +10 | +15 | -1 | - | Full block (no damage taken) |
+| **Eternal Tome** | +3 | - | - | - | +5 | On a successful cast, your active spell effects last 3 extra rounds |
+| **Veyra's Grimoire** | +2 | - | - | - | +2 | On a successful cast, +4 Mana, -5 HP |
+| **Bardok's Claymore** | +10 | - | -10 | -2 | - | Heals Bardok 4 HP on hit (player effect dormant) |
 
-**Command:**
-```
-/quest
-```
+### Spells
 
----
+| Spell | Mana Cost | Effect |
+|-------|-----------|--------|
+| **Fireball** | 15 | Deal 16 damage |
+| **Nightfall** | 9 | Apply Nightfall status (5 rounds) |
+| **Heavyshot** | 16 | Set opponent's HP equal to your HP |
+| **Erdtree Blessing** | 14 | Apply Large Heal status to self (4 rounds) |
+| **Frostbite** | 6 | +5 Frost to target, -1 Speed |
+| **Veil of Darkness** | 10 | Apply Veil of Darkness status for 4 rounds and reduce incoming attack damage by 60% |
+| **Earthquake** | 13 | Deal 5 damage, shatter defense (set to 0), -3 Speed |
 
-### Experience & Leveling
+### Campaign
 
-Players gain EXP through various activities and level up to unlock benefits.
+Use `/campaign` to fight the current opponent with your equipped gear. The optional delay controls the pause between rounds. A win grants the stage reward and advances your saved stage. Clearing stage 15 sets stage 16, the completion marker. Campaign wins use their own event and do not count toward PvP win quests.
 
-#### EXP Sources
+| Stage | Enemy | Weapon | Spell | Extra HP / mana | Reward for clearing |
+|---:|---|---|---|---|---|
+| 1 | Veyra | Training Blade | Fireball | −25 / −5 | 40G |
+| 2 | Veyra | Moon Slasher | Frostbite | −10 / −2 | Wooden Box |
+| 3 | Veyra | Training Blade | Erdtree Blessing | 0 / 0 | 100G |
+| 4 | Veyra | Moon Slasher | Frostbite | +5 / 0 | 250G |
+| 5 | Veyra | Elephant Hammer | Erdtree Blessing | +5 / 0 | 2 Stone Boxes |
+| 6 | Veyra | Eternal Tome | Nightfall | +10 / +5 | 4 Bread |
+| 7 | Veyra | Training Blade | Heavyshot | +15 / +5 | 5 Hint Keys |
+| 8 | Veyra | Dark Blade | Fireball | +15 / 0 | 2 Iron Boxes |
+| 9 | Veyra | Moon Slasher | Frostbite | +22 / +8 | Platinum Box |
+| 10 | Veyra | Veyra's Grimoire | Veil of Darkness | +25 / +10 | Veyra's Grimoire shard |
+| 11 | Bardok | Bardok's Claymore | Nightfall | +10 / +5 | Potion of Faster Recovery II |
+| 12 | Bardok | Bardok's Claymore | Earthquake | +15 / +15 | 5 Empty Flasks |
+| 13 | Bardok | Bardok's Claymore | Earthquake | +5 / +5 | 3 Hint Keys |
+| 14 | Bardok | Bardok's Claymore | Earthquake | +5 / +10 | 2 Potions of Luck III |
+| 15 | Bardok | Moon Slasher | Fireball | +10 / +15 | Bardok's Claymore shard and Potion of Hatred I |
 
-| Activity | EXP Gained |
-|----------|------------|
-| Chatting | 1-2 (30-second cooldown) |
-| Successful command completion | 1-20 (10-second anti-farm cooldown) |
-| Potion of EXP | 500 |
-| Jar of EXP | 2000 |
+The last three arenas change the fight. Stage 13 gives Bardok 20 attack when your two most recent stances match. Stage 14 costs you 3 HP each round. Stage 15 adds one Frost per round.
 
-#### Level Thresholds
+The opponent's spell is part of their loadout. For example, clearing stage 10 awards the Grimoire. Veil of Darkness requires its own spell shard.
 
-| Level | Total EXP Required |
-|-------|-------------------|
-| 1 | 0 |
-| 2 | 100 |
-| 3 | 250 |
-| 4 | 400 |
-| 5 | 600 |
-| 6 | 900 |
-| 7 | 1,250 |
-| 8 | 1,600 |
-| 9 | 2,200 |
-| 10 | 3,000 |
-| 11 | 4,200 |
-| 12 | 5,500 |
-| 13 | 7,000 |
-| 14 | 9,000 |
-| 15 | 12,000 |
-| 16 | 15,000 |
-| 17 | 18,000 |
-| 18 | 22,000 |
-| 19 | 27,000 |
-| 20 | 32,000 |
-| 21 | 38,000 |
-| 22 | 48,000 |
-| 23 | 60,000 |
-| 24 | 78,000 |
-| 25 | 100,000 |
+## Quests
 
-#### Level-Up Benefits
+Use `/quest` to see your current objective, remaining time, progress and reward. Complete it before expiry, then press **Claim Reward**. Gold, EXP, items and the claim flag commit together. A second claim cannot pay again. An expired objective offers **Get New Quest**. **Skip Quest** costs 88G. Run `/quest` again after skipping.
 
-- **Energy:** +15 max energy per level
-- **Quests:** Higher-level players get access to rarer quest items
+| Quest | Target | Time limit |
+|---|---|---:|
+| Seasoned Warrior | Win 7 PvP battles | 24 hours |
+| Unstoppable | Win 5 PvP battles in a row | 24 hours |
+| First Blood | Win 3 PvP battles | 4 hours |
+| Hard Worker | Complete 5 jobs | 15 hours |
+| Gold Grinder | Earn 500G | 7 hours |
+| Pocket Change | Earn 200G | 4 hours |
+| Big Spender | Spend 1,000G | 24 hours |
+| Market Merchant | Sell 7 units on the marketplace | 24 hours |
+| Bargain Hunter | Buy 3 units on the marketplace | 12 hours |
+| Loot Hunter | Open 3 boxes | 24 hours |
+| Box Addict | Open 7 boxes | 4 hours |
+| Apprentice Smelter | Smelt 5 bars | 3 hours |
+| Potion Brewer | Brew 3 potions | 24 hours |
+| High Roller | Play 5 casino games | 2 hours |
 
-**Commands:**
-```
-/check exp
-```
+## Progression and referrals
 
----
+**Player EXP.** Eligible chat messages grant 1–2 EXP on a 30-second cooldown. The prefix command completion listener grants 1–20 EXP and 1 friendship EXP on a separate 10-second cooldown. Quests can also award EXP. A Potion of EXP grants 500 and a Jar of EXP grants 2,000. Level 2 starts at 100 EXP, level 5 at 600 and level 25 at 100,000. See [all level thresholds](domain/progression/rules.py). A grant that raises your level adds 15 current energy once, even if it skips several levels. Your regeneration cap grows by 15 per level.
 
-### Friendship System
-
-Players build friendship with Veyra through interactions.
-
-#### Earning Friendship EXP
-
-| Action | Friendship EXP |
-|--------|----------------|
-| Complete any command | +1 |
-| Transfer gold to Veyra | 1 per 10 gold (+ bonus 1) |
-| Give items to Veyra | +9 per item |
-
-**Daily Cap:** 50 friendship EXP per day (resets at midnight UTC)
-
-#### Friendship Tiers
+**Friendship.** Give Veyra gold to earn 1 friendship EXP plus 1 per full 10G, or give items for 9 per unit. The daily limit is 50 friendship EXP across all sources. The allowance rolls over on the first gain of a new UTC day and lifetime EXP stays intact. Use `!helloVeyra` to check your title.
 
 | EXP Required | Title |
 |--------------|-------|
@@ -791,55 +298,24 @@ Players build friendship with Veyra through interactions.
 | 1,800 | Bestie |
 | 2,500 | Veyra's favourite 💖 |
 
-**Command:**
-```
-!helloVeyra   # Shows current friendship status
-```
+**Invites.** In the configured referral guild, Veyra compares invite use counts on a member join. Attribution requires a single known invite whose count increased and a valid registered inviter. A referred player qualifies when they first reach or pass level 5. The inviter receives every newly earned milestone automatically. `/invite` shows progress.
 
-#### Referral / Invite System
+| Successful referrals | Reward |
+|---:|---|
+| 1 | 1 Iron Box |
+| 3 | 300 chips |
+| 7 | 1 Platinum Box |
+| 11 | Veyra Early Supporter role |
 
-Players can track invite progress through `/invite`. Invite rewards are tied to **successful invites** (an invited player reaching level 5).
+Notifications follow committed progress. Closed DMs do not undo rewards. The role is delivered separately and retried if needed. Veyra reuses a unique matching role or creates one with no extra permissions. Duplicate names require administrator review.
 
-**Milestones:**
+## Games and events
 
-| Successful Invites | Reward |
-|--------------------|--------|
-| 1 | 1× Iron Box |
-| 3 | 300 Chips |
-| 7 | 1× Platinum Box |
-| 11 | Role: Veyra Early Supporter |
+### Guess the Number
 
-**Command:**
-```
-/invite
-```
+Start with `!play`. Reply in the same channel within 30 seconds. Each of four stages draws a number from an inclusive range. The range sizes are 2, 4, 10 and 15. A wrong guess normally ends the game. Use `!use Hint Key` once during an active stage to turn the next miss into a higher or lower hint. Avoid using another key while a hint is pending. Completed games have a 12-hour cooldown.
 
----
-
-### Mini-Games
-
-#### Number Guessing Game
-
-**Command:** `!play`
-
-**How It Works:**
-1. Game available every 12 hours (cooldown-based)
-2. Progress through 4 stages with increasing difficulty
-3. Guess the correct number within a range
-4. Wrong guess = game over (or use Hint Key)
-
-**Stage Difficulty:**
-
-| Stage | Range Size | Example Range |
-|-------|------------|---------------|
-| 1 | 2 numbers | 50-51 |
-| 2 | 4 numbers | 50-53 |
-| 3 | 10 numbers | 50-59 |
-| 4 | 15 numbers | 50-64 |
-
-**Rewards by Exit Stage:**
-
-| Exit Stage | Reward |
+| Exit stage | Reward |
 |------------|--------|
 | 1 | 1× Wooden Box |
 | 2 | 1× Stone Box |
@@ -847,119 +323,24 @@ Players can track invite progress through `/invite`. Invite rewards are tied to 
 | 4 | 1× Iron Box + 1× Wooden Box |
 | Win (all 4) | 1× Platinum Box + 1× Stone Box |
 
-**Hint Key:**
-- Use `!use Hint Key` during the game
-- Next wrong guess reveals if answer is higher/lower instead of ending game
-- Only works for one guess
+### Wordle
 
-#### Wordle Solver
+`!solve_wordle` creates a thread and proposes guesses. Enter each suggestion in your puzzle, then send five feedback digits in the thread within 130 seconds. Use **0** for gray, **1** for yellow and **2** for green. Green, gray, yellow, gray, green becomes `20102`. For an existing game, supply up to five pairs to `/wordle_hint`, starting with `guess1` and `pattern1`. Both paths need the bundled [dictionary](wordle.txt).
 
-**Commands:**
-- `!solve_wordle` - Interactive Wordle solving in a thread
-- `/wordle_hint` - Get a hint based on previous guesses
+### Animal races
 
-**Input Format:**
-- Enter pattern after each guess:  `0` = gray, `1` = yellow, `2` = green
-- Example: If "CRANE" returns C=🟩, R=⬜, A=🟨, N=⬜, E=🟩 → input `20102`
+`/start_race` opens a three-minute betting window with a 15-minute start cooldown per guild. Pick rabbit, turtle or fox, for example `!bet fox 20`. One entry per player costs gold immediately. Animals move 1–4 tiles every four seconds until one reaches tile 30. Winners share 90% of the pool in proportion to their winning stakes. Individual payouts round down. The running race and entries are held in memory, so avoid restarting during a race.
 
-#### Coin Flip
+### Casino
 
-**Command:** `!flipcoin`
+`/casino` shows five chip packs and five cashout options. The selection is cached in memory for the UTC date and can change on restart. Use the displayed pack IDs with `!buychips` and `!cashout`. See the [pack and bonus values](domain/casino/rules.py). Casino bets use chips. Payout multipliers include the stake, so a 2× payout on 10 chips is a net gain of 10.
 
-Simple random head/tail result with a procedurally generated response.
-
----
-
-### Gambling & Racing
-
-#### Animal Race
-
-A betting game where 3 animals race to the finish line.
-
-**Starting a Race:**
-```
-/start_race
-```
-
-**Betting:**
-```
-!bet <animal> <amount>
-```
-- Animals:  `rabbit`, `turtle`, `fox`
-- Betting phase: 3 minutes
-- One bet per user per race
-- Gold deducted immediately
-
-**Race Mechanics:**
-- Finish line:  30 tiles
-- Movement: Random 1-4 tiles per tick
-- Updates every 4 seconds with embed refresh
-- Hype messages generated based on standings
-
-**Reward Distribution:**
-- 10% system fee deducted from total pot
-- Winners split remaining 90% proportionally based on bet size
-- Formula: `payout = (your_bet / total_winning_bets) × (pool × 0.9)`
-
-**Cooldown:** 15 minutes between races per guild
-
----
-
-### Casino System
-
-The casino provides chip-based gambling games with various risk/reward profiles.
-
-#### Chips Currency
-
-Chips are a separate currency used exclusively in the casino:
-- **Buy chips** with gold via `/casino` → chip packs
-- **Cash out** chips back to gold via `/casino` → cashout options
-- Daily rotation of available chip packs and cashout options
-
-#### Chip Packs (Examples)
-
-| Pack | Gold Cost | Chips | Bonus |
-|------|-----------|-------|-------|
-| Starter Stack | 1,000g | 100 | 0 |
-| Copper Kick | 3,200g | 320 | +80 |
-| Bronze Bundle | 7,444g | 744 | +200 |
-| Silver Surge | 10,667g | 1,067 | +320 |
-| Goblin Investment | 13,889g | 1,389 | +380 |
-| Merchant Madness | 17,111g | 1,711 | +400 |
-| Noble Boost | 20,333g | 2,033 | +470 |
-| Duke's Deal | 23,556g | 2,356 | +580 |
-| Imperial Blast | 26,778g | 2,678 | +820 |
-| Dragon Jackpot | 30,000g | 3,000 | +1,285 |
-
-*Note: Only 5 of the 10 packs are available each day. The selection rotates daily at midnight UTC.*
-
-#### Cashout Options (Examples)
-
-| Option | Chips Cost | Gold | Bonus Gold |
-|--------|------------|------|------------|
-| Quick Cash | 100 | 500g | 0 |
-| Snack Refund | 250 | 1,250g | +150 |
-| Halfback | 500 | 2,500g | +450 |
-| Full Refund | 1,000 | 5,000g | +1,000 |
-| Trader Payout | 1,500 | 7,500g | +1,800 |
-| Guild Payday | 2,500 | 12,500g | +3,600 |
-| Noble Cashout | 4,000 | 20,000g | +6,400 |
-| Royal Withdrawal | 6,000 | 30,000g | +10,200 |
-| Imperial Cashout | 8,000 | 40,000g | +13,600 |
-| Dragon Payday | 10,000 | 50,000g | +18,000 |
-
-*Note: Only 5 of the 10 cashout options are available each day. The selection rotates daily at midnight UTC.*
-
-#### Casino Games
-
-| Game | Min Bet | Max Bet | Description |
-|------|---------|---------|-------------|
-| **Flip Coin** | 1 | 5,000 | 50/50 heads or tails (2x payout) |
-| **Roulette** | 10 | 2,500 | Pick 0-9, win 10x if correct |
-| **Slots** | 10 | 2,000 | Triple match wins up to 25x |
-| **Dungeon Raid** | 10 | 3,000 | Risk-based area exploration |
-
-**Dungeon Areas:**
+| Game | Bet in chips | Payout on a win |
+|---|---:|---|
+| Flipcoin | 1–5,000 | 2× for the right side |
+| Roulette | 10–2,500 | 10× for the right number |
+| Slots | 10–2,000 | 1.66× for a pair, 4–25× for triples |
+| Dungeon | 10–3,000 | Varies by area |
 
 | Area | Death Chance | Multiplier |
 |------|--------------|------------|
@@ -969,452 +350,57 @@ Chips are a separate currency used exclusively in the casino:
 | Dragon Lair | 70% | 3.33x |
 | Abyss Gate | 85% | 6.66x |
 
-**Commands:**
-```
-/casino                           # View chip packs and cashout options
-!buychips <pack_id>               # Buy a chip pack
-!cashout <pack_id>                # Cash out chips for gold
-/gamble <mode> ...                # Play casino games via slash subgroup
-```
+### Lottery and leaderboard
 
----
+The scheduled lottery post has ticket buttons. Veyra and Lilith share a round and pot. **Tickets cost 10G on weekdays and 50G on weekends.** Each round keeps its starting price and closes at the next UTC midnight. One ticket is drawn uniformly from all entries and its owner wins the pot. Empty rounds pay nothing. Results are saved separately from delivery to each server.
 
-### Lottery System
+`/leaderboard` shows the ten richest players. The weekly result uses a Sunday UTC identifier. A failed announcement can be retried from the saved ranking without increasing the winner's weekly-first count again.
 
-Veyra runs a scheduled lottery announcement + result cycle via background jobs.
+## Developer reference
 
-#### Ticket Availability
+See the [README](README.md) for dependencies, startup and tests. See [database operations](deploy/backups.md) for the Linux backup timer, rclone configuration and restore drill.
 
-- **Weekdays (Mon-Fri):** 10 tickets posted at midnight UTC
-- **Weekends (Sat-Sun):** 50 tickets posted at midnight UTC
-- **Results:** Drawn daily at midnight UTC
+### Discord configuration
 
-#### Notes
+- The application uses Pycord with the **Server Members** and **Message Content** intents. Keep the bot token private. Grant access to the channels and features in use, including embeds, history and Wordle threads.
+- [Guild policy](domain/guild/guild_config.py) defines channel restrictions for Lilith and Selene. The original Veyra guild and the unknown-guild fallback have unrestricted channels. The configuration does not act as a server allowlist. Most commands use spam channels in restricted guilds. Commands marked with `non_spam_command` can use either allowed set.
+- [Member joins](veyra.py) look for a text channel named `welcum`. [Introduction routing](utils/models/intromodel.py), [weekly standings](utils/embeds/leaderboard/weeklyleaderboard.py) and [lottery destinations](utils/embeds/lottery/sendlottery.py) each have separate channel settings. The animal race may mention the `Betters` role.
+- [Referral tracking](services/refferal_services.py) needs permission to list guild invites. For [role rewards](services/referral_notifications.py), grant Manage Roles and place the bot role above the reward role. Check for duplicate names if delivery keeps retrying.
+- [Application emojis](utils/emotes.py) belong to the configured Discord application. A test bot may lack production assets.
 
-- Lottery posts are scheduler-driven (`send_lottery`, `send_result`)
-- Ticket and winner stats are tracked in `lottery_entries` and `user_stats.biggest_lottery_win`
-- Lottery interaction is currently embed-driven from scheduled posts (no standalone slash command in cogs)
-
----
-
-## Items & Rarities
-
-### Rarity Tiers
-
-| Rarity | Description |
-|--------|-------------|
-| **Common** | Frequently obtained; low value |
-| **Rare** | Less common; moderate value |
-| **Epic** | Scarce; high value |
-| **Legendary** | Very rare; very high value |
-| **Paragon** | Extremely rare; highest value |
-
-### Special Item Categories
-
-#### Lootboxes (IDs 176-179)
-- Wooden Box (176)
-- Stone Box (177)
-- Iron Box (178)
-- Platinum Box (179)
-
-#### Ores (IDs 184-187)
-- Copper Ore (184)
-- Iron Ore (185)
-- Silver Ore (186)
-- Coal (187)
-
-#### Bars (IDs 189-191)
-- Copper Bar (189)
-- Iron Bar (190)
-- Silver Bar (191)
-
-#### Consumables
-- Bag of Gold (183) - +100 gold
-- Bread - +100 energy
-- Potion of EXP - +500 EXP
-- Jar of EXP - +2000 EXP
-- Hint Key (180) - Use during guessing game
-
----
-
-## Weapons & Spells
-
-### Available Weapons
-
-| Weapon | Attack | HP | Defense | Speed | Mana | Special Effect |
-|--------|--------|-----|---------|-------|------|----------------|
-| **Training Blade** | +5 | - | - | - | - | +1 Attack on each hit |
-| **Moon Slasher** | +2 | +5 | +8 | +3 | +1 | +4 Frost on hit |
-| **Dark Blade** | +8 | - | - | - | - | Disables healing for both players |
-| **Elephant Hammer** | +3 | +10 | +15 | -1 | - | Full block (no damage taken) |
-| **Eternal Tome** | +3 | - | - | - | +5 | +3 duration to all status effects |
-| **Veyra's Grimoire** ⭐ | +2 | - | - | - | +2 | On spell cast: +4 Mana, -5 HP |
-| **Bardok's Claymore** ⭐⭐ | +10 | - | -10 | -2 | - | Heals Bardok 4 HP on hit (player effect dormant) |
-
-⭐ *Unlocked once your campaign stage reaches 10*
-⭐⭐ *Unlocked once your campaign stage reaches 15*
-
-### Available Spells
-
-| Spell | Mana Cost | Effect |
-|-------|-----------|--------|
-| **Fireball** | 15 | Deal 16 damage |
-| **Nightfall** | 9 | Apply Nightfall status (5 rounds) |
-| **Heavyshot** | 16 | Set opponent's HP equal to your HP |
-| **Erdtree Blessing** | 14 | Apply Large Heal status to self (4 rounds) |
-| **Frostbite** | 6 | +5 Frost to target, -1 Speed |
-| **Veil of Darkness** ⭐ | 10 | Apply Veil of Darkness status (4 rounds): reduces incoming attack damage by 60% |
-| **Earthquake** | 13 | Deal 5 damage, shatter defense (set to 0), -3 Speed |
-
-⭐ *Unlocked once your campaign stage reaches 10*
-
-*Note: `Earthquake` appears in later campaign stages, but the current loadout rules do not place an extra stage lock on it.*
-
-### Default Loadout
-
-New players start with:
-- Weapon: Training Blade
-- Spell:  Nightfall
-
----
-
-## Command Reference
-
-### Prefix Commands (`!`)
-
-| Command | Description | Cooldown |
-|---------|-------------|----------|
-| `!helloVeyra` | Register or check friendship | 15s |
-| `!info <item>` | Get item details | 5s |
-| `!use <item>` | Use consumable item | - |
-| `!buy <item> <qty>` | Buy from shop | 5s |
-| `!sell <item> <qty>` | Sell to buyback | 5s |
-| `!open <box>` | Open a lootbox | 5s |
-| `!unlock <building>` | Purchase a building | 20s |
-| `!upgrade <building>` | Upgrade a building | 20s |
-| `!bet <animal> <amount>` | Bet on race | - |
-| `!ping` | Ping-pong | - |
-| `!flipcoin` | Flip a coin | - |
-| `!play` | Number guessing game | - |
-| `!solve_wordle` | Interactive Wordle solver | - |
-| `!buychips <pack_id>` | Buy casino chip pack | - |
-| `!cashout <pack_id>` | Cash out chips for gold | - |
-| `!repayloan` | Repay active loan | - |
-
-### Slash Commands (`/`)
-
-| Command | Description | Cooldown |
-|---------|-------------|----------|
-| `/help` | View all commands | 25s |
-| `/commandhelp <command_name>` | Show detailed help for one command | 5s |
-| `/details <topic>` | Show system details from docs topics | - |
-| `/shop` | View daily shop | 15s |
-| `/casino` | View casino chip packs and cashout options | 155s |
-| `/quest` | View current rotating objective quest | - |
-| `/battle @user <bet>` | Challenge to PvP | - |
-| `/campaign [delay]` | Fight AI in campaign mode (PvE) | - |
-| `/open_to_battle <min_bet> <max_bet>` | Join auto-match PvP queue | - |
-| `/loadout` | Open UI to manage weapon/spell loadout | - |
-| `/transfer_gold @user <amount>` | Send gold (recipient currently receives 95% of entered amount) | - |
-| `/transfer_item @user <item> <qty>` | Give items | - |
-| `/find_item <item>` | Find active sources for an item (25g service cost) | - |
-| `/create_listing` | Create marketplace listing (max 4 active) | 2/hour |
-| `/delete_listing <id>` | Remove your listing | 30s |
-| `/loadmarketplace` | Browse marketplace | 15s |
-| `/buy_from_marketplace <id> <qty>` | Buy from listing | 5s |
-| `/smelt <bar> <amount>` | Smelt ores into bars | - |
-| `/brew <potion>` | Brew potions using brewing stand | - |
-| `/leaderboard` | View richest players | 120s |
-| `/wordle_hint` | Get Wordle hint from guess/pattern history | - |
-| `/start_race` | Start animal race | 900s (15min) |
-| `/introduction` | Create intro modal | - |
-| `/profile` | View your profile | 250s |
-| `/invite` | View invite/referral milestone progress | 250s |
-| `/loan` | Take one-time starter loan (2000g, 7-day term) | - |
-
-### Slash Command Groups
-
-| Group | Subcommands | Description |
-|-------|-------------|-------------|
-| `/check` | `wallet`, `energy`, `inventory`, `exp`, `smelter`, `brewing_stand`, `pockets`, `status` | User stats and progression checks |
-| `/work` | `knight`, `digger`, `miner`, `explorer`, `thief` | Job system actions |
-| `/gamble` | `flipcoin`, `roulette`, `slots`, `dungeon` | Casino game modes |
-
----
-
-## Developer Reference
-
-### Architecture
-
-```
-Veyra/
-├── veyra.py              # Main bot entry point
-├── cogs/                 # Command modules
-│   ├── battle.py         # PvP/PvE commands
-│   ├── crafting.py       # Smelting commands
-│   ├── economy.py        # Gold transfer, leaderboard
-│   ├── error_handler.py  # Global error handling
-│   ├── exp.py            # Stats checking
-│   ├── gambling.py       # Racing and betting
-│   ├── games.py          # Mini-games
-│   ├── inventory.py      # Item management
-│   ├── jobs.py           # Work commands
-│   ├── lootbox.py        # Box opening
-│   ├── marketplace.py    # Player trading
-│   ├── profile.py        # Registration, help
-│   ├── shop.py           # Bot shop
-│   └── upgrades.py       # Building management
-├── services/             # Business logic
-│   ├── battle/           # Combat engine
-│   │   ├── battle_class.py       # Fighter class
-│   │   ├── battle_simulation.py  # Match orchestration
-│   │   ├── battlemanager_class.py # Round resolution
-│   │   ├── spell_class.py        # Spell definitions
-│   │   ├── weapon_class.py       # Weapon definitions
-│   │   ├── loadout_services.py   # Equipment management
-│   │   ├── veyra_ai.py           # AI opponent (Veyra)
-│   │   ├── arena_class.py        # Arena effects (Lava, Frozen, etc.)
-│   │   ├── battle_view.py        # Battle UI views
-│   │   └── campaign/             # Campaign mode
-│   │       ├── campaign_config.py    # Stage definitions & rewards
-│   │       ├── campaign_services.py  # Progression logic
-│   │       └── bardok_ai.py          # AI opponent (Bardok)
-│   ├── economy_services.py       # Gold operations
-│   ├── inventory_services.py     # Item operations
-│   ├── exp_services.py           # Leveling
-│   ├── friendship_services.py    # Relationship system
-│   ├── jobs_services.py          # Job logic + energy
-│   ├── shop_services.py          # Daily shop
-│   ├── marketplace_services.py   # Player marketplace
-│   ├── lootbox_services.py       # Lootbox rewards
-│   ├── casino_services.py        # Casino games
-│   ├── crafting_services.py      # Smelting
-│   ├── upgrade_services.py       # Buildings
-│   ├── alchemy_services.py       # Potion crafting & effects
-│   ├── quest_services.py         # Quest lifecycle + progress updates
-│   ├── guessthenumber_services.py # Number game
-│   ├── race_services.py          # Animal racing
-│   ├── lottery_services.py       # Lottery system
-│   ├── tutorial_services.py      # Onboarding
-│   ├── notif_services.py         # Notification system
-│   ├── refferal_services.py      # Referral system
-│   ├── game_events_services.py   # Recent event timeline for chat/profile context
-│   ├── talk_to_veyra/            # AI chat service adapters
-│   │   ├── chat_services.py      # Conversation API client
-│   │   └── user_builder.py       # User payload builder for chat requests
-│   ├── users_services.py         # User management
-│   └── response_services.py      # Procedural responses
-├── models/               # SQLAlchemy ORM models
-│   ├── users_model.py    # User, Wallet, Friendship, etc.
-│   ├── inventory_model.py # Inventory, Items
-│   └── marketplace_model.py # Marketplace, ShopDaily
-├── database/             # Database utilities
-│   ├── dbsetup.py        # Applies migrations and seeds the catalog
-│   └── sessionmaker.py   # Session factory
-├── utils/                # Utilities
-│   ├── embeds/           # Discord embed builders
-│   ├── custom_errors.py  # Exception classes
-│   ├── usable_items.py   # Consumable handlers
-│   ├── itemname_to_id.py # Fuzzy item matching
-│   ├── jobs.py           # APScheduler setup
-│   ├── chatexp.py        # Chat EXP logic
-│   ├── time_utils.py     # Time utilities
-│   ├── emotes.py         # Emoji definitions
-│   ├── fuzzy.py          # Fuzzy matching helpers
-│   └── global_sessions_registry.py # Session tracking
-├── domain/               # Domain logic
-│   ├── alchemy/          # Potion recipes & rules
-│   ├── casino/           # Casino game logic
-│   ├── crafting/         # Smelting rules
-│   ├── economy/          # Transfer rules
-│   ├── friendship/       # Friendship tiers
-│   ├── guild/            # Guild policies
-│   ├── progression/      # EXP thresholds
-│   ├── quests/           # Quest rules
-│   └── shared/           # Shared types & errors
-└── responses/            # Procedural dialogue templates
-```
-
-### Database Schema
-
-**Core Tables:**
-- `users` - User profiles (id, name, exp, level, energy, tutorial_state, campaign_stage)
-- `wallet` - Gold storage (user_id FK, gold, chip)
-- `inventory` - User items (user_id FK, item_id FK, quantity)
-- `items` - Item definitions (id, name, description, rarity, price, usable)
-- `user_stats` - Player statistics (battles_won, races_won, longest_quest_streak, weekly_rank1_count, biggest_lottery_win)
-- `user_effects` - Active potion effects (user_id, effect_name, strain, expire_at)
-
-**Trading Tables:**
-- `marketplace` - Active listings (listing_id, user_id, item_id, quantity, price)
-- `shop_daily` - Daily shop items (id, shop_type, item_id, price, date)
-
-**Progression Tables:**
-- `friendship` - Relationship EXP (user_id, friendship_exp, daily_exp)
-- `user_upgrades` - Player buildings (user_id, upgrade_name, level)
-- `upgrade_definitions` - Building level definitions (name, level, cost, description)
-- `quests` - Objective quests (quest_id, progress, target, expires_at, completed, rewards_claimed)
-
-**Battle Tables:**
-- `battle_loadout` - Equipped weapon/spell (user_id, weapon, spell)
-- `battle_queue` - PvP queue entries (user_id, min_bet, max_bet, score)
-
-**Social / Finance Tables:**
-- `invites` - Referral links and successful invite tracking
-- `loans` - Loan records (active/paid/defaulted, due dates)
-- `game_events` - Recent gameplay event log used for profile/chat context
-- `battle_queue` - Auto-match queue entries with min/max bet ranges
-
-**Daily Limits:**
-- `daily` - Daily game tracking (user_id, number_game)
-- `lottery_entries` - Lottery tickets (user_id, tickets, price)
-
-### Scheduled Jobs
-
-The bot uses APScheduler for background tasks:
-
-| Job | Trigger | Function |
-|-----|---------|----------|
-| Update daily shop | Midnight UTC | `update_daily_shop()` |
-| Update buyback shop | Midnight UTC | `update_daily_buyback_shop()` |
-| Reset friendship cap | Midnight UTC | `reset_all_daily_exp()` |
-| Energy regeneration | Every 6 minutes | `regen_energy_for_all()` |
-| Strain decay | Every 25 minutes | `decay_all_strain()` |
-| Loan due reminders | Midnight UTC | `send_due_loan_reminders()` |
-| Weekly leaderboard | Sunday midnight | `send_weekly_leaderboard()` |
-| Lottery send (weekdays) | Mon-Fri midnight | `send_lottery(bot, 10)` |
-| Lottery send (weekends) | Sat-Sun midnight | `send_lottery(bot, 50)` |
-| Lottery results | Midnight | `send_result()` |
-
-### Startup Bootstrap
-
-`veyra.py` also runs a small bootstrap path on startup before the recurring jobs settle in.
-
-| Step | What Happens |
-|------|--------------|
-| Schema init | `database/sessionmaker.py` ensures ORM tables exist |
-| Command sync | Slash commands are synced to Discord |
-| Invite cache | Referral/invite cache is built |
-| Daily seed | Shop tables are populated if needed |
-| Lottery seed | A lottery post is sent during startup bootstrap |
-| Scheduler start | Recurring APScheduler jobs are registered and started |
-| Chat health check | The conversation service is pinged through its health endpoint |
-
-### Adding New Features
-
-**New Item:**
-1. Add item to `items` table with unique ID
-2. Update `itemname_to_id` cache if needed
-3. If usable, add handler in `utils/usable_items.py`
-
-**New Command:**
-1. Create or modify cog in `cogs/`
-2. Add corresponding service in `services/`
-3. Update help embed in `utils/embeds/help/helpembed.py`
-4. Add to command metadata for `/commandhelp` autocomplete + embeds
-
-**New Scheduled Job:**
-1. Add the function in its service module
-2. Import it in `utils/jobs.py`
-3. Register it inside `schedule_jobs(bot)` with an appropriate trigger
-4. If startup seeding is needed, add it to `run_at_startup(bot)`
-
-**New Weapon/Spell:**
-1. Create class in `services/battle/weapon_class.py` or `spell_class.py`
-2. Add to `weapon_map`/`spell_map` in `battle_simulation.py`
-3. Add to `allowed_weapons`/`allowed_spells` in `loadout_services.py`
-
-**New Campaign Stage:**
-1. Add stage configuration to `CAMPAIGN_LEVELS` in `services/battle/campaign/campaign_config.py`
-2. Add corresponding reward to `REWARD_CHART`
-3. Update `advance_campaign_stage()` cap if extending beyond the current 15-stage campaign
-
----
-
-## System Interactions
-
-### Economy Flow
-
-```mermaid
-flowchart LR
-    A["Jobs / Quests / Lootboxes"] --> B["Wallet (Gold)"]
-    B --> C["Shop Purchases"]
-    B --> D["Marketplace Trades"]
-    B --> E["PvP Bets"]
-    B --> F["Race Bets"]
-    B --> G["Buildings / Smelting"]
-```
-
-### Resource Progression
-
-```mermaid
-flowchart LR
-    A["Mining"] --> B["Ores"]
-    B --> C["/smelt"]
-    C --> D["Bars"]
-    D --> E["Sell / Use / Trade"]
-    F["Gold"] --> G["Unlock or Upgrade Smelter"]
-    G --> C
-```
-
-### Combat Interaction
-
-```mermaid
-flowchart TD
-    P1["Player Loadout"] --> BM["Battle Manager"]
-    P2["Opponent Loadout"] --> BM
-    BM --> R1["Resolve stances"]
-    BM --> R2["Apply damage / mana / effects"]
-    BM --> R3["Advance round or end battle"]
-```
-
-### Campaign Progression
-
-```mermaid
-flowchart LR
-    S1["Stages 1-10: Veyra"] --> S2["Stage 10 reward / unlock point"]
-    S2 --> S3["Stages 11-15: Bardok"]
-    S3 --> S4["Stage 16: campaign complete state"]
-```
-
----
-
-## Gameplay Loops
-
-### Daily Routine
-
-1. **Check status:** `!helloVeyra` to register if needed or review your friendship title
-2. **Earn gold:** Use `/quest`, `/work knight`, or open lootboxes
-3. **Shop:** Check `/shop` for good deals
-4. **Play:** `!play` for daily number game rewards
-5. **Battle:** Challenge friends with `/battle` or progress through `/campaign`
-6. **Gamble:** Visit `/casino` to try your luck with chips
-
-### Progression Path
-
-```mermaid
-flowchart LR
-    A["New Player"] --> B["Tutorial"]
-    B --> C["Jobs / Quests"]
-    C --> D["Shop / Marketplace"]
-    C --> E["Lootboxes / Items"]
-    E --> F["Mining / Crafting"]
-    F --> G["Building Upgrades"]
-    G --> H["PvP / Campaign"]
-```
-
-### Campaign Journey
-
-1. Start with `/campaign` at Stage 1
-2. Use your loadout to defeat Veyra AI
-3. Claim stage rewards upon victory
-4. Advance to harder stages with stronger Veyra
-5. Complete Stage 10 to unlock Veyra's Grimoire and Veil of Darkness
-6. Continue to Stages 11-15 to face Bardok, a new challenging opponent
-7. Reach Stage 15 to unlock Bardok's Claymore in the loadout rules
-8. Clear Stage 15 to move into the campaign-complete state
-9. Use your campaign unlocks in PvP battles for an edge
-
----
-
-*Last updated: April 15, 2026*
+### Optional conversations
+
+External conversation is disabled by default. Enabling `ENABLE_TALK_TO_VEYRA=true` requires `CONVO_MODEL_API_KEY`. Set `CONVO_MODEL_URL` to the intended service, which defaults to `http://127.0.0.1:8000/chat`. Check the channel ID in [on_message](veyra.py) before enabling. Eligible mentions or messages containing “veyra” in that channel can send player context and recent messages to the external service. With the flag off, Veyra skips conversation imports, startup and history fetching.
+
+### Startup
+
+1. [veyra.py](veyra.py) loads `veyra.env` and validates the token format, synchronous PostgreSQL URL and any required conversation key.
+2. [Alembic startup](database/migrate.py) serializes revision checks. A pending upgrade on a nonempty database requires a verified local archive first. Backup or migration failure stops startup.
+3. [Seed synchronization](database/seed.py) upserts [items and upgrade definitions](database/seed_data.py), including [gear shards](domain/battle/gear_shards.py), before services cache them. Edits to seeded definitions in the database can be overwritten. Make lasting catalogue changes in source.
+4. All 14 extensions in `cogs_list` must load. A failure logs its traceback, prints the load count and exits before Discord login.
+5. On ready, Veyra starts the scheduler if needed, synchronizes slash commands and caches invites. It attempts the opening lottery announcement when the scheduler starts. These operations log failures independently. Inspect the logs even when the bot appears online.
+
+### Background jobs
+
+[APScheduler registration](utils/jobs.py) uses UTC for calendar jobs.
+
+| Schedule | Action |
+|---|---|
+| Startup and midnight | Prepare shop stock before buyback. Retry failed preparation in one minute. |
+| Midnight | Open the new lottery round, process due draws and check existing loan reminders. Loan commands are disabled. |
+| Startup and every minute | Check weekly standings and pending posts, lottery settlement and announcements, referral rewards and deliveries, and expired PvP wagers. |
+| Every six minutes | Regenerate energy and send enabled full-energy notifications after commit. |
+| Every 25 minutes | Reduce positive potion strain by one. |
+| 03:00 UTC if installed | The independent [systemd timer](deploy/systemd/veyra-backup.timer) runs the daily backup even if the bot is offline. |
+
+### Code and database map
+
+| Change | Where to start |
+|---|---|
+| Commands and help | [Cogs](cogs/), [help UI](utils/embeds/help/helpembed.py), [command and topic data](utils/embeds/help/helpdata/), [scripted replies](responses/) |
+| Items and economy | [Inventory rules](domain/inventory/rules.py), [item handlers](utils/usable_items.py), [wallet operations](services/economy_services.py), [jobs](services/jobs_services.py), [daily shop](services/shop_services.py), [marketplace](services/marketplace_services.py) |
+| Crafting and progression | [Recipes](domain/alchemy/potion_recipes.py), [building descriptions](domain/buildings/building_descriptions.py), [quests](domain/quests/rules.py), [friendship](domain/friendship/rules.py) |
+| Battles | [Content registry](services/battle/content_registry.py), [rounds](services/battle/round_resolution.py), [campaign](services/battle/campaign/campaign_config.py), [lesson](services/battle/tutorial_battle_services.py), [wagers](services/battle/wager_services.py) |
+| Persistence | [Models](models/), [migrations](migrations/versions/), [session factory](database/sessionmaker.py), [integration tests](tests/integration/test_database_operations.py) |
+
+For a schema change, update the mapped models, review a new Alembic revision against a disposable PostgreSQL database, then test a fresh installation and an upgrade. Run `alembic check` against the upgraded test database. Importing models alone does not apply migrations.

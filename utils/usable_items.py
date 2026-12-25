@@ -95,7 +95,21 @@ def use_potion_luck_3(user_id: int):
     try:
         take_item(user_id, 178, 1)
     except NotEnoughItemError:
-        return "You don't have an Iron Box to spray the potion upon."
+        target = random.choice((
+            "an old boot",
+            "a dog skull",
+            "a weirdly shaped stick",
+            "a pet rock",
+            "a bent spoon",
+            "a damp sock",
+            "a cracked teacup",
+            "a suspicious turnip",
+            "an empty snail shell",
+        ))
+        return (
+            f"You used your spell on {target} for reasons only you know.\n"
+            "Your potion is gone. Bring an **Iron Box** next time."
+        )
 
     roll = random.random() < 0.80
 
