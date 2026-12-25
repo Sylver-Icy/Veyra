@@ -51,23 +51,42 @@ HELP_MENU = [
 ]
 
 
+def _command_name(key: str) -> str:
+    return _command_data()[key]["usage"].split(" <")[0].split(" [")[0]
+
+
 def _command_label(bot, key: str) -> str:
-    usage = _command_data()[key]["usage"].split(" <")[0].split(" [")[0]
-    if usage.startswith("/"):
-        command = bot.get_application_command(usage[1:])
+    name = _command_name(key)
+    if name.startswith("/"):
+        command = bot.get_application_command(name[1:])
         # makes the command tappable, groups like /work can't be
         if isinstance(command, discord.SlashCommand) and command.qualified_id:
             return command.mention
-    return f"`{usage}`"
+    return f"`{name}`"
 
 
-class HelpView(discord.ui.DesignerView):
-    def __init__(self, user: discord.User, bot):
+class MenuView(discord.ui.DesignerView):
+    """The dropdown and owner check shared by /help, /commandhelp and /details."""
+
+    def __init__(self, user: discord.User, bot, placeholder: str):
         super().__init__(timeout=300, disable_on_timeout=True)
         self.user = user
         self.bot = bot
-        self.menu = discord.ui.Select(placeholder="What do you want to do?")
-        self.menu.callback = self.pick_category
+        self.menu = discord.ui.Select(placeholder=placeholder)
+        self.menu.callback = self.picked
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.user.id:
+            await interaction.response.send_message(
+                "❌ Only the person who used this command can use this menu.", ephemeral=True
+            )
+            return False
+        return True
+
+
+class HelpView(MenuView):
+    def __init__(self, user: discord.User, bot):
+        super().__init__(user, bot, "What do you want to do?")
         self.show_home()
 
     def _show(self, heading: str, lines: list[str], picked: int = -1):
@@ -105,15 +124,7 @@ class HelpView(discord.ui.DesignerView):
             picked=index,
         )
 
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.user.id:
-            await interaction.response.send_message(
-                "❌ Only the person who used this command can use this menu.", ephemeral=True
-            )
-            return False
-        return True
-
-    async def pick_category(self, interaction: discord.Interaction):
+    async def picked(self, interaction: discord.Interaction):
         index = int(self.menu.values[0])
         if index < 0:
             self.show_home()
@@ -122,115 +133,77 @@ class HelpView(discord.ui.DesignerView):
         await interaction.response.edit_message(view=self)
 
 
-def get_command_info_embed(command_name: str):
+def _related_commands(key: str) -> tuple[int | None, list[str]]:
+    """Find a command's /help category and the other commands to show with it."""
+    group = key.split()[0]
+    index = next((i for name in (key, group) for i, page in enumerate(HELP_MENU) if name in page[3]), None)
+    if index is None:
+        keys = ["help", "commandhelp", "details", "ping"]
+    else:
+        keys = HELP_MENU[index][3]
+        if group in keys:
+            keys = [k for k in _command_data() if k.startswith(group + " ") and k not in keys] + keys
+    return index, [k for k in keys if k != key]
 
-    command_key = _normalize_command_key(command_name)
-    command_data = _command_data().get(command_key)
 
-    if not command_data:
-        embed = discord.Embed(
-            title="❌ Command Not Found",
-            description="I don’t know that one, bruh. Check `/help` or pick a command from the suggestions.",
-            color=discord.Color.red()
-        )
-        return embed
+class CommandHelpView(MenuView):
+    def __init__(self, user: discord.User, bot, key: str):
+        super().__init__(user, bot, "More commands like this")
+        self.show_command(key)
 
-    embed = discord.Embed(
-        title=command_data.get('title', command_name),
-        description=command_data.get('description', "No description available."),
-        color=discord.Color.blurple()
+    def show_command(self, key: str):
+        info = _command_data()[key]
+        name = _command_name(key)
+        self.category, related = _related_commands(key)
+        self.menu.options = [
+            discord.SelectOption(label=_command_name(k), value=k, description=_command_data()[k]["description"])
+            for k in related
+        ] + [discord.SelectOption(label="Back to /help", value="back", emoji="🏠")]
+
+        text = []
+        if info["usage"] != name:
+            text.append(f"**Format**\n```\n{info['usage']}\n```")
+        if examples := info.get("examples"):
+            text.append(f"**{'Example' if len(examples) == 1 else 'Examples'}**\n```\n" + "\n".join(examples) + "\n```")
+        if notes := info.get("notes"):
+            text.append(notes)
+        if cooldown := info.get("cooldown"):
+            text.append(f"-# Cooldown: {cooldown}")
+
+        items = [discord.ui.TextDisplay(f"## {name}\n{info['description']}"), discord.ui.Separator()]
+        if text:
+            items += [discord.ui.TextDisplay("\n".join(text)), discord.ui.Separator()]
+        if self.category is not None:
+            emoji, category, _, _ = HELP_MENU[self.category]
+            items.append(discord.ui.TextDisplay(f"-# {emoji} {category}"))
+        self.clear_items()
+        self.add_item(discord.ui.Container(*items, discord.ui.ActionRow(self.menu), color=PINK))
+
+    async def picked(self, interaction: discord.Interaction):
+        key = self.menu.values[0]
+        if key != "back":
+            self.show_command(key)
+            await interaction.response.edit_message(view=self)
+            return
+
+        view = HelpView(self.user, self.bot)
+        if self.category is not None:
+            view.show_category(self.category)
+        self.stop()
+        await interaction.response.edit_message(view=view)
+
+
+def get_command_help(user: discord.User, bot, command_name: str) -> CommandHelpView | None:
+    key = _normalize_command_key(command_name)
+    return CommandHelpView(user, bot, key) if key in _command_data() else None
+
+
+def command_not_found_embed() -> discord.Embed:
+    return discord.Embed(
+        title="❌ Command Not Found",
+        description="I don’t know that one, bruh. Check `/help` or pick a command from the suggestions.",
+        color=discord.Color.red()
     )
-    usage = command_data.get('usage')
-    if usage:
-        embed.add_field(name="Usage", value=f"`{usage}`", inline=False)
-    category = command_data.get('category')
-    if category:
-        embed.add_field(name="Category", value=category, inline=True)
-    cooldown = command_data.get('cooldown')
-    if cooldown:
-        embed.add_field(name="Cooldown", value=cooldown, inline=True)
-    examples = command_data.get('examples')
-    if examples:
-        if isinstance(examples, list):
-            examples_text = "\n".join(f"`{ex}`" for ex in examples)
-        else:
-            examples_text = f"`{examples}`"
-        embed.add_field(name="Examples", value=examples_text, inline=False)
-    notes = command_data.get('notes')
-    if notes:
-        embed.add_field(name="Notes", value=notes, inline=False)
-
-    return embed
-
-
-def _color_from_name(name: str):
-    name = (name or "").lower()
-    return {
-        "blurple": discord.Color.blurple(),
-        "green": discord.Color.green(),
-        "red": discord.Color.red(),
-        "gold": discord.Color.gold(),
-        "purple": discord.Color.purple(),
-        "orange": discord.Color.orange(),
-        "blue": discord.Color.blue(),
-        "pink": discord.Color.magenta(),
-    }.get(name, discord.Color.blurple())
-
-
-
-def build_page_embed(data: dict, page_index: int):
-    pages = data.get("pages", [])
-    page = pages[page_index]
-
-    embed = discord.Embed(
-        title=page.get("title") or data.get("title", "Help"),
-        description=page.get("description", ""),
-        color=_color_from_name(data.get("color", "blurple"))
-    )
-
-    # fields
-    for field in page.get("fields", []):
-        embed.add_field(
-            name=field.get("name", "\u200b"),
-            value=field.get("value", "\u200b"),
-            inline=field.get("inline", False)
-        )
-
-    footer_base = data.get("footer", "")
-    embed.set_footer(text=f"{footer_base} • Page {page_index+1}/{len(pages)}".strip(" • "))
-
-    return embed
-
-
-class JSONPageView(discord.ui.View):
-    def __init__(self, user: discord.User, data: dict):
-        super().__init__(timeout=300)
-        self.user = user
-        self.data = data
-        self.page = 0
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.user.id:
-            await interaction.response.send_message("❌ Not your embed lil bro.", ephemeral=True)
-            return False
-        return True
-
-    def _update_buttons(self):
-        total = len(self.data["pages"])
-        self.prev_button.disabled = (self.page == 0)
-        self.next_button.disabled = (self.page == total - 1)
-
-    @discord.ui.button(emoji="◀️", style=discord.ButtonStyle.gray)
-    async def prev_button(self, button: discord.ui.Button, interaction: discord.Interaction):
-        self.page -= 1
-        self._update_buttons()
-        await interaction.response.edit_message(embed=build_page_embed(self.data, self.page), view=self)
-
-    @discord.ui.button(emoji="▶️", style=discord.ButtonStyle.gray)
-    async def next_button(self, button: discord.ui.Button, interaction: discord.Interaction):
-        self.page += 1
-        self._update_buttons()
-        await interaction.response.edit_message(embed=build_page_embed(self.data, self.page), view=self)
 
 
 DETAILS_MAP = {
@@ -247,30 +220,51 @@ DETAILS_MAP = {
 }
 
 
-def get_json_pages_embed(user: discord.User, topic: str):
+class GuideView(MenuView):
+    """A /details guide with arrows and a page menu."""
 
-    mapped_file = DETAILS_MAP.get(topic)
+    def __init__(self, user: discord.User, bot, topic: str):
+        super().__init__(user, bot, "Pick a page")
+        self.guide = load_json(os.path.join(os.path.dirname(__file__), "helpdata", DETAILS_MAP[topic]))
+        self.back = discord.ui.Button(emoji="◀️")
+        self.back.callback = self.go_back
+        self.count = discord.ui.Button(disabled=True)
+        self.next = discord.ui.Button(emoji="▶️")
+        self.next.callback = self.go_next
+        self.show_page(0)
 
-    if not mapped_file:
-        embed = discord.Embed(
-            title="❌ No such system",
-            description="Try `/details jobs` or pick a topic from the menu.",
-            color=discord.Color.red()
-        )
-        return embed, None
+    def show_page(self, index: int):
+        pages = self.guide["pages"]
+        page = pages[index]
+        self.page = index
+        self.menu.options = [
+            discord.SelectOption(label=p["title"], value=str(i), default=i == index) for i, p in enumerate(pages)
+        ]
+        self.back.disabled = index == 0
+        self.count.label = f"{index + 1} / {len(pages)}"
+        self.next.disabled = index == len(pages) - 1
 
-    SYSTEM_DETAIL = load_json(os.path.join(os.path.dirname(__file__), "helpdata", mapped_file))
-    # guard
-    if not SYSTEM_DETAIL.get("pages"):
-        embed = discord.Embed(
-            title="❌ No pages",
-            description="I seem to have misplaced that guide. Try `/help` for now.",
-            color=discord.Color.red()
-        )
-        return embed, None
+        text = "\n\n".join(f"**{field['name']}**\n{field['value']}" for field in page["fields"])
+        self.clear_items()
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay(f"## {page['title']}\n{page['description']}".strip()),
+            discord.ui.Separator(),
+            discord.ui.TextDisplay(text),
+            discord.ui.Separator(),
+            discord.ui.TextDisplay(f"-# {self.guide['footer']}"),
+            discord.ui.ActionRow(self.menu),
+            discord.ui.ActionRow(self.back, self.count, self.next),
+            color=PINK,
+        ))
 
-    view = JSONPageView(user, SYSTEM_DETAIL)
-    view._update_buttons()
+    async def picked(self, interaction: discord.Interaction):
+        self.show_page(int(self.menu.values[0]))
+        await interaction.response.edit_message(view=self)
 
-    embed = build_page_embed(SYSTEM_DETAIL, 0)
-    return embed, view
+    async def go_back(self, interaction: discord.Interaction):
+        self.show_page(self.page - 1)
+        await interaction.response.edit_message(view=self)
+
+    async def go_next(self, interaction: discord.Interaction):
+        self.show_page(self.page + 1)
+        await interaction.response.edit_message(view=self)

@@ -1,44 +1,35 @@
-
-
 {
-  "title": "🛠️ Jobs Guide (Energy + Work)",
-  "color": "green",
-  "footer": "Veyra • Jobs • Check your energy with /check energy",
+  "footer": "Veyra • Jobs consume Energy • Tip: Manage Energy like a resource",
   "pages": [
     {
       "title": "🛠️ Jobs Overview",
-      "description": "Need gold? Go to work. Already rich? Go to work anyway. Hehe.",
+      "description": "Jobs are one of the main ways to **earn gold and resources**. Each job costs **Energy**.\n\nIf you’re broke: do jobs.\nIf you’re rich: do jobs anyway (because capitalism).",
       "fields": [
         {
-          "name": "Pick a job",
-          "value": "• `/work explorer` — 20 energy for an item\n• `/work knight` — 55 energy for gold\n• `/work thief` — 69 energy to rob another player\n• `/work digger` — 70 energy for gold or a box\n• `/work miner` — 70 energy for gold or minerals",
-          "inline": false
+          "name": "Core Commands",
+          "value": "• `/work <job>` - perform a job\n• `/check energy` - check your current energy\n\nExamples:\n`/work miner`\n`/work digger`\n`/work knight`"
         },
         {
-          "name": "Before you head out",
-          "value": "Check `/check energy` and leave room in your inventory. Explorer and Miner can cost you energy even when you have to leave the loot behind.",
-          "inline": false
+          "name": "Important",
+          "value": "Jobs **consume Energy** instantly. If you don’t have enough, Veyra will tell you you’re tired and you’ll have to wait for energy regen."
         }
       ]
     },
     {
       "title": "⚡ Energy System (How it works)",
-      "description": "Each job spends energy. You get it back gradually, even while you’re away.",
+      "description": "Energy is your daily stamina. Every job costs a chunk of Energy.\n\nThink of Energy as your limited number of \"actions\". Use it smart.",
       "fields": [
         {
-          "name": "Energy cap",
-          "value": "Your natural cap is **35 + 15 × level**. At level 1 that’s 50 energy. Some rewards can take you above the cap.",
-          "inline": false
+          "name": "Max Energy",
+          "value": "Your max Energy scales with level:\n\n**Max Energy = 35 + (15 × Level)**\n\nSo higher level players can grind longer."
         },
         {
-          "name": "Energy recovery",
-          "value": "You recover **1 energy every 6 minutes** up to your cap. Faster Recovery I raises that to **2**, and II to **5**. In a hurry? `!use Bread` gives you 100 energy.",
-          "inline": false
+          "name": "Energy Regeneration",
+          "value": "Energy regenerates automatically over time.\n\n✅ You gain **+1 Energy** per regen tick (6 min) until you hit your max."
         },
         {
           "name": "Energy Check",
-          "value": "When you check energy, Veyra shows:\n`current_energy / max_energy`\n\nExample: `42/80`",
-          "inline": false
+          "value": "When you check energy, Veyra shows:\n`current_energy / max_energy`\n\nExample: `42/80`"
         }
       ]
     },
@@ -48,18 +39,15 @@
       "fields": [
         {
           "name": "Energy Cost",
-          "value": "**55 Energy**",
-          "inline": true
+          "value": "**55 Energy**"
         },
         {
           "name": "Rewards",
-          "value": "Earn **40 to 90 gold** (random).",
-          "inline": true
+          "value": "Earn **40 to 90 gold** (random)."
         },
         {
           "name": "When to use",
-          "value": "Use Knight when you just want raw gold without gambling for loot.",
-          "inline": false
+          "value": "Use Knight when you just want raw gold without gambling for loot."
         }
       ]
     },
@@ -69,23 +57,19 @@
       "fields": [
         {
           "name": "Energy Cost",
-          "value": "**70 Energy**",
-          "inline": true
+          "value": "**70 Energy**"
         },
         {
-          "name": "One reward per dig",
-          "value": "You find **20 gold** or one lootbox. Try `!open wooden box` to see what’s inside.",
-          "inline": false
+          "name": "Possible Rewards",
+          "value": "You get **one** of these rewards:\n\n• **20 gold**\n• **Wooden Box**\n• **Stone Box**\n• **Iron Box**\n• **Platinum Box**"
         },
         {
-          "name": "Drop chances",
-          "value": "• **35%** Wooden Box\n• **25%** Stone Box\n• **10%** Iron Box\n• **3%** Platinum Box\n• **27%** 20 gold",
-          "inline": false
+          "name": "Drop Chances",
+          "value": "Approximate chances:\n\n• **Wooden Box**: 35%\n• **Stone Box**: 25%\n• **Iron Box**: 10%\n• **Platinum Box**: 3%\n• **Gold (20)**: 27%"
         },
         {
           "name": "Why it’s good",
-          "value": "If you like rolling for loot or want boxes for trading/collecting, Digger is your best friend.",
-          "inline": false
+          "value": "If you like rolling for loot or want boxes for trading/collecting, Digger is your best friend."
         }
       ]
     },
@@ -95,83 +79,69 @@
       "fields": [
         {
           "name": "Energy Cost",
-          "value": "**70 Energy**",
-          "inline": true
+          "value": "**70 Energy**"
         },
         {
           "name": "Possible Rewards",
-          "value": "You get **one** of these:\n\n• **25 gold**\n• **Coal**\n• **Copper Ore**\n• **Iron Ore**\n• **Silver Ore**",
-          "inline": false
+          "value": "You get **one** of these:\n\n• **25 gold**\n• **Coal**\n• **Copper Ore**\n• **Iron Ore**\n• **Silver Ore**"
         },
         {
-          "name": "Drop chances",
-          "value": "• **30%** Copper Ore\n• **27%** Coal\n• **21%** Iron Ore\n• **12%** Silver Ore\n• **10%** 25 gold",
-          "inline": false
+          "name": "Ore Drop Chances",
+          "value": "Approximate chances:\n\n• Copper Ore: 30%\n• Coal: 27%\n• Iron Ore: 21%\n• Silver Ore: 12%\n• Gold (25): 10%"
         },
         {
-          "name": "Mineral quantity",
-          "value": "If you hit ore or coal, you get **3–6 pieces** 97% of the time and **12–20 pieces** the other 3%.",
-          "inline": false
+          "name": "Ore Amount",
+          "value": "Most of the time you get **3–6 ores**.\n\nThere is a rare bonus outcome where you get **12–20 ores** instead."
         },
         {
-          "name": "Use your haul",
-          "value": "Smelt bars to sell or save ingredients for brewing. Check `/details Smelting` and `/details Potions`.",
-          "inline": false
+          "name": "Best use",
+          "value": "Do Miner if you want crafting materials or want to stockpile resources for later systems."
         }
       ]
     },
     {
       "title": "🗡️ Thief",
-      "description": "`/work thief @target` • High risk, high annoyance. Hope you brought bail money. 💀",
+      "description": "Thief is PvP economy. You attempt to steal gold from another user. High risk, high annoyance.",
       "fields": [
         {
           "name": "Energy Cost",
-          "value": "**69 Energy**",
-          "inline": true
+          "value": "**69 Energy**"
         },
         {
-          "name": "Before you try",
-          "value": "You need at least **30G** in your wallet to try. Pick another registered player. If they have less than **100G**, you waste the energy and get nothing.",
-          "inline": false
+          "name": "Requirements",
+          "value": "• Target must be a registered resident/player\n• You cannot rob yourself\n• You need at least **30 gold** on you\n• Someone who just got robbed is safe for **6 hours**"
         },
         {
-          "name": "What happens",
-          "value": "• **50% success** — earn **5–10%** of their wallet, rounded down, up to **300G**.\n• The victim loses only **1%** of their wallet, rounded down and capped at **1,000G**. If they have 2,000G, they lose 20G even if you earn 150G.\n• **Caught** — you pay **30G**. They lose nothing.",
-          "inline": false
+          "name": "Success / Fail",
+          "value": "Thief is a coin flip:\n\n✅ **Success:**\n• You steal **5% to 10% of target's gold**, capped at **300**\n• Target only loses **1% of their gold**, max **1,000**\n\n❌ **Fail:**\n• You lose **30 gold** (ouch)"
         },
         {
-          "name": "Security and luck",
-          "value": "A successful robbery protects the victim from everyone for **6 hours**, even if I restart. Trying a protected target costs no energy.\n\n**Potion of Luck I** gives your next robbery roll a **90%** chance and a **500G** reward cap. The victim’s loss stays the same.",
-          "inline": false
+          "name": "Tips",
+          "value": "• Don’t rob broke players (under **100 gold** it just wastes energy)\n• Rob rich players, but expect revenge\n• If you can’t afford the 30 gold fail penalty, don’t gamble.\n• **Potion of Luck I** makes your next try **90%**, with a **500** cap."
         }
       ]
     },
     {
-  "title": "🧭 Explorer",
-  "description": "Go exploring for one random item. Even I don’t know what you’ll drag home.",
-  "fields": [
-    {
-      "name": "Energy Cost",
-      "value": "**20 Energy**",
-      "inline": true
-    },
-    {
-      "name": "Rewards",
-      "value": "You find **1 random item**.",
-      "inline": true
-    },
-    {
-      "name": "Rarity chances",
-      "value": "**85% Rare** and **15% Common**. You can find an Empty Flask or even a Bag of Gold. Gear shards come from other sources.",
-      "inline": false
-    },
-
-    {
-      "name": "When to use",
-      "value": "Short on energy? You can explore even at level 1. Check `/check inventory` before you go.",
-      "inline": false
+      "title": "🧭 Explorer",
+      "description": "Explorer lets you roam around and discover one random item. It’s a loot job, not a gold job.",
+      "fields": [
+        {
+          "name": "Energy Cost",
+          "value": "**20 Energy**"
+        },
+        {
+          "name": "Rewards",
+          "value": "You find **1 random item**."
+        },
+        {
+          "name": "Rarity Chances",
+          "value": "Explorer currently rolls a random Rare(85%) or Common(15%) item."
+        },
+        {
+          "name": "When to use",
+          "value": "Use Explorer when you want quick loot for collecting or quests, or when you’re low on energy."
+        }
+      ]
     }
-  ]
-}
   ]
 }

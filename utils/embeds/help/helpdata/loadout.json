@@ -1,47 +1,35 @@
 {
-  "title": "🧰 Loadout Guide (Weapons + Spells)",
-  "color": "blurple",
-  "footer": "Veyra • /loadout to equip • /details battle for combat rules",
+  "footer": "Veyra • Use /loadout to equip • Tip: Good loadout = easier wins",
   "pages": [
     {
-      "title": "🧰 Equip your gear",
-      "description": "Open `/loadout` and pick one weapon and one spell from the dropdowns. Both menus show the full list. You start with a **Training Blade** and no spell.",
+      "title": "🧰 What is a Loadout?",
+      "description": "Your **Loadout** is what you bring into battle: a **Weapon** + a **Spell**.\n\nWeapons affect your stats and give passives. Spells are your high-impact abilities that cost Mana.\n\nIf you feel like you’re losing even when you \"play well\", 90% of the time your loadout is the problem.",
       "fields": [
         {
-          "name": "Keep a copy",
-          "value": "You need one copy of the matching gear in `/check inventory`. Equipping it costs nothing and leaves it there. Duplicate drops can stack.",
-          "inline": false
+          "name": "Equip / Change Loadout",
+          "value": "Use: `/loadout`\n\nThis opens an interactive UI with dropdowns to select your weapon and spell.\n\nYou need the gear in your inventory to equip it, and it stays there. Everyone starts with a **Training Blade** and no spell."
         },
         {
-          "name": "Where do I get gear?",
-          "value": "Open lootboxes with `!open Wooden Box`, for example. Try `/work digger` for boxes. You can also trade gear with other players or browse `/loadmarketplace`. The two ⭐ campaign weapons are bound to your account.",
-          "inline": false
+          "name": "How loadout affects battles",
+          "value": "• modifies your stats (HP/Attack/Defense/Speed/Mana)\n• unlocks weapon passives\n• determines what your **Cast** stance does\n\nYou can’t win matchups by \"skill\" alone if your loadout has no win-condition."
         },
         {
-          "name": "What if I sell my last copy?",
-          "value": "Giving away or listing your last copy removes it from your inventory. Your next fight falls back to Training Blade for a missing weapon or no spell for a missing spell. Get another copy to use it again.",
-          "inline": false
+          "name": "Core Battle Reminder",
+          "value": "Stances: ⚔️ Attack • 🛡️ Block • 🔁 Counter • 💧 Recover • 🔮 Cast\n\nYour weapon + spell mainly affects **Attack** and **Cast**, and how safe Recover/Defense is for you."
         }
       ]
     },
     {
-      "title": "🗡️ Where to find weapons",
-      "description": "Choose a weapon for the move you like to make. If you’re going to spam Block, at least bring the hammer.",
+      "title": "🗡️ Weapons Overview",
+      "description": "Weapons give **stat bonuses** and sometimes special passives. Pick a weapon based on the kind of fight you want: scaling damage, tanking, frost burst, status control, etc.",
       "fields": [
         {
-          "name": "Starter",
-          "value": "**Training Blade** — gain 1 Attack with each clean hit.",
-          "inline": false
+          "name": "Available Weapons",
+          "value": "• Training Blade\n• The Moon Slasher\n• Dark Blade\n• Elephant Hammer\n• Eternal Tome\n• Veyra’s Grimoire ⭐\n• Bardok’s Claymore ⭐\n\nThey drop from lootboxes, or you can trade for them. ⭐ are campaign rewards: stage **10** for the Grimoire, stage **15** for the Claymore."
         },
         {
-          "name": "Lootboxes and trades",
-          "value": "• **Elephant Hammer** (Common) — fully block an Attack.\n• **Eternal Tome** (Rare) — extend timed spell effects.\n• **Moon Slasher** (Epic) — stack Frost.\n• **Dark Blade** (Legendary) — stop both fighters healing with Recover and Erdtree Blessing. Only Platinum Boxes can roll Legendary gear.",
-          "inline": false
-        },
-        {
-          "name": "⭐ Campaign rewards",
-          "value": "Win stage **10** for **Veyra’s Grimoire** and stage **15** for **Bardok’s Claymore**. You can’t trade these two.",
-          "inline": false
+          "name": "How to choose",
+          "value": "• Want consistent wins? → **Training Blade / Fireball**\n• Want burst win-condition? → **Moon Slasher / Frostbite**\n• Want to stall & outlast? → **Elephant Hammer / Erdtree Blessing**\n• Want chaos + status? → **Eternal Tome / Nightfall**"
         }
       ]
     },
@@ -51,18 +39,15 @@
       "fields": [
         {
           "name": "Stat Bonuses",
-          "value": "• Attack Bonus: **+5**\n• HP Bonus: +0\n• Defense Bonus: +0\n• Speed Bonus: +0\n• Mana Bonus: +0",
-          "inline": false
+          "value": "• Attack Bonus: **+5**\n• HP Bonus: +0\n• Defense Bonus: +0\n• Speed Bonus: +0\n• Mana Bonus: +0"
         },
         {
           "name": "Passive",
-          "value": "✅ **On Attack success:** your Attack increases by **+1** (stacking).\n\nIf you keep landing hits, you eventually become a problem.",
-          "inline": false
+          "value": "✅ **On Attack success:** your Attack increases by **+1** (stacking).\n\nIf you keep landing hits, you eventually become a problem."
         },
         {
           "name": "Best With",
-          "value": "• **Fireball** (simple burst)\n• **Veil of Darkness** (survive while scaling)\n\nPlaystyle: Attack pressure + occasional Block/Counter so you don’t get punished.",
-          "inline": false
+          "value": "• **Fireball** (simple burst)\n• **Veil of Darkness** (survive while scaling)\n\nPlaystyle: Attack pressure + occasional Block/Counter so you don’t get punished."
         }
       ]
     },
@@ -72,39 +57,33 @@
       "fields": [
         {
           "name": "Stat Bonuses",
-          "value": "• Attack Bonus: **+2**\n• HP Bonus: **+5**\n• Defense Bonus: **+8**\n• Speed Bonus: **+3**\n• Mana Bonus: **+1**",
-          "inline": false
+          "value": "• Attack Bonus: **+2**\n• HP Bonus: **+5**\n• Defense Bonus: **+8**\n• Speed Bonus: **+3**\n• Mana Bonus: **+1**"
         },
         {
           "name": "Passive",
-          "value": "✅ **On Attack success:** target gains **+4 Frost**.\n\nThis pairs insanely well with Frostbite spell.",
-          "inline": false
+          "value": "✅ **On Attack success:** target gains **+4 Frost**.\n\nThis pairs insanely well with Frostbite spell."
         },
         {
           "name": "Best With",
-          "value": "• **Frostbite** (frost burst setup)\n\nPlaystyle: stay alive and build stacks. When Frost gets scary, enemy starts playing defensive = you control tempo.",
-          "inline": false
+          "value": "• **Frostbite** (frost burst setup)\n\nPlaystyle: stay alive and build stacks. When Frost gets scary, enemy starts playing defensive = you control tempo."
         }
       ]
     },
     {
       "title": "🕳️ Dark Blade",
-      "description": "One clean hit and you both lose access to HP recovery from Recover and Erdtree Blessing. You can still restore mana.",
+      "description": "**Type:** Anti-heal / aggression\n\nDark Blade is the \"no fun allowed\" weapon. It disables healing for **both** fighters once you land a hit.",
       "fields": [
         {
           "name": "Stat Bonuses",
-          "value": "• Attack Bonus: **+8**\n• HP Bonus: +0\n• Defense Bonus: +0\n• Speed Bonus: +0\n• Mana Bonus: +0",
-          "inline": false
+          "value": "• Attack Bonus: **+8**\n• HP Bonus: +0\n• Defense Bonus: +0\n• Speed Bonus: +0\n• Mana Bonus: +0"
         },
         {
           "name": "Passive",
-          "value": "The effect lasts for the rest of the fight. Bardok can still steal HP with his Claymore.",
-          "inline": false
+          "value": "✅ **On Attack success:** healing is disabled for **both players** for the rest of the game.\n\nThis hard-counters sustain builds."
         },
         {
           "name": "Best With",
-          "value": "• **Fireball** (finish fast)\n• **Heavyshot** (HP control)\n\nPlaystyle: land a hit early → deny Recover value → force fight to end quickly.",
-          "inline": false
+          "value": "• **Fireball** (finish fast)\n• **Heavyshot** (HP control)\n\nPlaystyle: land a hit early → deny Recover value → force fight to end quickly."
         }
       ]
     },
@@ -114,18 +93,15 @@
       "fields": [
         {
           "name": "Stat Bonuses",
-          "value": "• Attack Bonus: **+3**\n• HP Bonus: **+10**\n• Defense Bonus: **+15**\n• Speed Bonus: **-1**\n• Mana Bonus: +0",
-          "inline": false
+          "value": "• Attack Bonus: **+3**\n• HP Bonus: **+10**\n• Defense Bonus: **+15**\n• Speed Bonus: **-1**\n• Mana Bonus: +0"
         },
         {
           "name": "Passive",
-          "value": "Block an Attack to take **zero damage** and gain **12–19 Defense**, even if you’re slower. The hammer won’t save you from a bad read.",
-          "inline": false
+          "value": "✅ **On Block:** triggers **Full Block**(Block negates 100% damage instead of usual 70%).\n\nThis is the best weapon for players who like outlasting opponents."
         },
         {
           "name": "Best With",
-          "value": "• **Erdtree Blessing** (heal + tank = nightmare)\n• **Veil of Darkness** (even harder to damage)\n\nPlaystyle: deny damage, force opponent to overcommit, then punish.",
-          "inline": false
+          "value": "• **Erdtree Blessing** (heal + tank = nightmare)\n• **Veil of Darkness** (even harder to damage)\n\nPlaystyle: deny damage, force opponent to overcommit, then punish."
         }
       ]
     },
@@ -135,81 +111,65 @@
       "fields": [
         {
           "name": "Stat Bonuses",
-          "value": "• Attack Bonus: **+3**\n• HP Bonus: +0\n• Defense Bonus: +0\n• Speed Bonus: +0\n• Mana Bonus: **+5**",
-          "inline": false
+          "value": "• Attack Bonus: **+3**\n• HP Bonus: +0\n• Defense Bonus: +0\n• Speed Bonus: +0\n• Mana Bonus: **+5**"
         },
         {
           "name": "Passive",
-          "value": "Each successful cast adds **3 rounds** to timed effects you applied, including effects on yourself. Nightfall lasts 8 rounds. Large Heal and Veil last 7.",
-          "inline": false
+          "value": "✅ **On successful spell cast:** all active status effects you cast get **+3 rounds duration**.\n\nThis turns short effects into long-term suffering."
         },
         {
           "name": "Best With",
-          "value": "• **Nightfall** (extended stat drain)\n• **Veil of Darkness** (longer protection)\n• **Erdtree Blessing** (longer healing)\n\nPlaystyle: apply effect once → maintain tempo while enemy slowly collapses.",
-          "inline": false
+          "value": "• **Nightfall** (extended stat drain)\n• **Veil of Darkness** (longer protection)\n• **Erdtree Blessing** (longer healing)\n\nPlaystyle: apply effect once → maintain tempo while enemy slowly collapses."
         }
       ]
     },
     {
       "title": "🧿 Veyra’s Grimoire ⭐",
-      "description": "My grimoire, huh? Win campaign stage **10** to earn it. Keep an eye on your HP.",
+      "description": "**Type:** Spell synergy / high risk\n\nVeyra’s Grimoire is for casters who want to keep casting forever… at a cost.",
       "fields": [
         {
           "name": "Stat Bonuses",
-          "value": "• Attack Bonus: **+2**\n• HP Bonus: +0\n• Defense Bonus: +0\n• Speed Bonus: +0\n• Mana Bonus: **+2**",
-          "inline": false
+          "value": "• Attack Bonus: **+2**\n• HP Bonus: +0\n• Defense Bonus: +0\n• Speed Bonus: +0\n• Mana Bonus: **+2**"
         },
         {
           "name": "Passive",
-          "value": "Each successful cast restores **4 Mana** and costs **5 HP**. You still need enough mana to pay the full spell cost up front.",
-          "inline": false
+          "value": "✅ **On successful spell cast:**\n• you gain **+4 Mana**\n• you lose **-5 HP**\n\nMeaning: your spells become sustainable, but you’re burning yourself alive."
         },
         {
           "name": "Best With",
-          "value": "• **Nightfall** (control)\n• **Veil of Darkness** (protect your HP while self-draining)\n\nPlaystyle: cast often, but manage HP carefully.",
-          "inline": false
+          "value": "• **Nightfall** (control)\n• **Veil of Darkness** (protect your HP while self-draining)\n\nPlaystyle: cast often, but manage HP carefully."
         }
       ]
     },
     {
       "title": "🪓 Bardok’s Claymore ⭐",
-      "description": "Win campaign stage **15** to earn this greatsword. You get the stats. Bardok keeps the lifesteal.",
+      "description": "**Type:** Brutal lifesteal / glass cannon\n\nBardok’s Claymore is a cursed greatsword that feeds on violence. It only reveals its true power in Bardok’s hands.",
       "fields": [
         {
           "name": "Stat Bonuses",
-          "value": "• Attack Bonus: **+10**\n• HP Bonus: +0\n• Defense Bonus: **-10**\n• Speed Bonus: **-2**\n• Mana Bonus: +0",
-          "inline": false
+          "value": "• Attack Bonus: **+10**\n• HP Bonus: +0\n• Defense Bonus: **-10**\n• Speed Bonus: **-2**\n• Mana Bonus: +0"
         },
         {
           "name": "Passive",
-          "value": "✅ **On Attack success (Bardok only):** Bardok heals **4 HP**.\n\nIf a player equips this weapon, the blade refuses to awaken.",
-          "inline": false
+          "value": "✅ **On Attack success (Bardok only):** Bardok heals **4 HP**.\n\nIf a player equips this weapon, the blade refuses to awaken."
         },
         {
           "name": "Playstyle",
-          "value": "You start with 15 Attack, 0 Defense and 8 Speed. Watch out for faster opponents.",
-          "inline": false
+          "value": "All-in aggression. Bardok trades survivability for raw damage and lifesteal."
         }
       ]
     },
     {
-      "title": "🔮 Where to find spells",
-      "description": "All seven spells can drop from lootboxes or come from other players. Check your mana before you press **Cast**.",
+      "title": "🔮 Spells Overview",
+      "description": "Spells are used with the **Cast** stance and cost Mana.\nIf you cast without thinking, you’ll run out of mana and become a sitting duck.",
       "fields": [
         {
-          "name": "Spell rarity",
-          "value": "• **Common** — Nightfall\n• **Rare** — Fireball, Veil of Darkness, Earthquake\n• **Epic** — Erdtree Blessing, Frostbite\n• **Legendary** — Heavyshot (Platinum Boxes only)",
-          "inline": false
+          "name": "Available Spells",
+          "value": "• Fireball\n• Nightfall\n• Heavyshot\n• Erdtree Blessing\n• Frostbite\n• Veil of Darkness\n• Earthquake\n\nThey drop from lootboxes, or you can trade for them."
         },
         {
-          "name": "No spell equipped?",
-          "value": "You can still choose another move before time runs out. The tutorial lets you practice with Fireball, but you’ll need your own copy for a real fight.",
-          "inline": false
-        },
-        {
-          "name": "Low mana?",
-          "value": "If your spell tries to fire without enough mana, you lose **15 HP**. Recover against Block or Counter to restore HP and mana on alternating turns.",
-          "inline": false
+          "name": "Casting Rule",
+          "value": "You can only cast if you have enough Mana for that spell.\nIf you don’t, your Cast fails and you lose **15 HP**."
         }
       ]
     },
@@ -219,18 +179,15 @@
       "fields": [
         {
           "name": "Effect",
-          "value": "Deals **16 damage** to the enemy.",
-          "inline": false
+          "value": "Deals **16 damage** to the enemy."
         },
         {
           "name": "When to use",
-          "value": "• punish defensive turns\n• finish low HP enemies\n• force pressure when you’re ahead",
-          "inline": false
+          "value": "• punish defensive turns\n• finish low HP enemies\n• force pressure when you’re ahead"
         },
         {
           "name": "Pairs Well With",
-          "value": "Eternal Tome starts you at 15 Mana, just enough for a first-round Fireball.",
-          "inline": false
+          "value": "Training Blade, Dark Blade"
         }
       ]
     },
@@ -240,18 +197,15 @@
       "fields": [
         {
           "name": "Effect",
-          "value": "For **5 rounds**, drain one random positive stat per round by up to 3 HP, 1 Attack, 1 Speed, 2 Mana or 5 Defense.",
-          "inline": false
+          "value": "Applies **Nightfall** for **5 rounds**:\nEach round, a **random stat** is chosen and reduced by a set amount \n Hp -3, Attack -1, Speed -1, Mana -2, Defense -5"
         },
         {
           "name": "How to play it",
-          "value": "Once Nightfall is active, play slower. The opponent will get weaker automatically, so you don’t need to force risky attacks.",
-          "inline": false
+          "value": "Once Nightfall is active, play slower. The opponent will get weaker automatically, so you don’t need to force risky attacks."
         },
         {
           "name": "Pairs Well With",
-          "value": "Eternal Tome, Veyra’s Grimoire",
-          "inline": false
+          "value": "Eternal Tome, Veyra’s Grimoire"
         }
       ]
     },
@@ -261,18 +215,15 @@
       "fields": [
         {
           "name": "Effect",
-          "value": "The target’s HP becomes equal to yours. Cast it when you have more HP and you’ll give them a free heal. Oops.",
-          "inline": false
+          "value": "Sets target HP = caster HP.\n\nIf you have low HP, it’s basically a nuke. If you’re high… it’s pointless?"
         },
         {
           "name": "Best timing",
-          "value": "Save this for when you’re low on HP and your opponent is still looking smug.",
-          "inline": false
+          "value": "If you’re losing HP races, make your opponent lose it as well."
         },
         {
           "name": "Pairs Well With",
-          "value": "Dark Blade (forces no-heal HP race), Elephant Hammer",
-          "inline": false
+          "value": "Dark Blade (forces no-heal HP race), Elephant Hammer"
         }
       ]
     },
@@ -282,18 +233,15 @@
       "fields": [
         {
           "name": "Effect",
-          "value": "Applies **Large Heal** for **4 rounds**:\nEach round, you heal **4 HP**.",
-          "inline": false
+          "value": "Applies **Large Heal** for **4 rounds**:\nEach round, you heal **4 HP**."
         },
         {
           "name": "How to play it",
-          "value": "Cast early in long fights. Once healing starts ticking, you can afford more defensive turns to waste enemy mana.",
-          "inline": false
+          "value": "Cast early in long fights. Once healing starts ticking, you can afford more defensive turns to waste enemy mana."
         },
         {
           "name": "Counters",
-          "value": "Dark Blade (healing disabled), heavy burst pressure",
-          "inline": false
+          "value": "Dark Blade (healing disabled), heavy burst pressure"
         }
       ]
     },
@@ -303,18 +251,15 @@
       "fields": [
         {
           "name": "Effect",
-          "value": "Add **5 Frost** to the target and lower their Speed by **1**.",
-          "inline": false
+          "value": "• target gains **+5 Frost**\n• target loses **-1 Speed**"
         },
         {
           "name": "Why it’s scary",
-          "value": "At **10 or more Frost**, the target loses half their current HP, rounded down, and Frost resets. Otherwise one stack melts each round.",
-          "inline": false
+          "value": "At **10 Frost**, the target takes **50% of their current HP** as damage.\n\nSo this spell can force panic plays and defensive spam."
         },
         {
           "name": "Pairs Well With",
-          "value": "The Moon Slasher",
-          "inline": false
+          "value": "The Moon Slasher"
         }
       ]
     },
@@ -324,18 +269,15 @@
       "fields": [
         {
           "name": "Effect",
-          "value": "For **4 rounds**, take **60% less damage** from direct Attacks. The Veil doesn’t stack with Block or reduce spell damage.",
-          "inline": false
+          "value": "Applies **Veil of Darkness** for **4 rounds**:\nIncoming **Attack** damage reduced by **60%**."
         },
         {
           "name": "How to use",
-          "value": "Cast when you expect Attack-heavy gameplay. It forces the enemy to rely on spells or prediction instead of raw DPS.",
-          "inline": false
+          "value": "Cast when you expect Attack-heavy gameplay. It forces the enemy to rely on spells or prediction instead of raw DPS."
         },
         {
           "name": "Pairs Well With",
-          "value": "Elephant Hammer, Training Blade, Veyra’s Grimoire",
-          "inline": false
+          "value": "Elephant Hammer, Training Blade, Veyra’s Grimoire"
         }
       ]
     },
@@ -345,44 +287,37 @@
       "fields": [
         {
           "name": "Effect",
-          "value": "• Deals **5 damage**\n• Sets target **Defense to 0**\n• Reduces target **Speed by 3**",
-          "inline": false
+          "value": "• Deals **5 damage**\n• Sets target **Defense to 0**\n• Reduces target **Speed by 3**"
         },
         {
           "name": "How to use",
-          "value": "Cast early to cripple tanky opponents.",
-          "inline": false
+          "value": "Cast early to cripple tanky opponents."
         },
         {
           "name": "Pairs Well With",
-          "value": "Bardok’s Claymore, Dark Blade",
-          "inline": false
+          "value": "Bardok’s Claymore, Dark Blade"
         }
       ]
     },
     {
       "title": "🏆 Loadout Tips (Noob → Menace)",
-      "description": "Pick a plan before the first round. Or just press random buttons and see how that goes for you.",
+      "description": "A few player-facing fundamentals that will instantly improve your winrate:",
       "fields": [
         {
           "name": "1) Pick a win condition",
-          "value": "• Build Attack with Training Blade.\n• Stack Frost with Moon Slasher and Frostbite.\n• Stay alive with Elephant Hammer and Erdtree Blessing.\n• Drain stats with Eternal Tome and Nightfall.",
-          "inline": false
+          "value": "Don’t just equip random stuff. Decide how you want to win:\n• scale Attack (Training Blade)\n• stack Frost (Moon Slasher + Frostbite)\n• outheal/outtank (Elephant Hammer + Erdtree)\n• drain stats (Nightfall + Eternal Tome)"
         },
         {
           "name": "2) Mana is a resource",
-          "value": "If you spam Cast early, you’ll run out and lose. Save mana for **high-value moments**.",
-          "inline": false
+          "value": "If you spam Cast early, you’ll run out and lose. Save mana for **high-value moments**."
         },
         {
           "name": "3) Don’t counter the wrong thing",
-          "value": "Counter is strongest when the enemy is predictable. If you’re guessing randomly, you’re gambling (and not even earning gold for it).",
-          "inline": false
+          "value": "Counter is strongest when the enemy is predictable. If you’re guessing randomly, you’re gambling (and not even earning gold for it)."
         },
         {
           "name": "4) Your gear changes your rhythm",
-          "value": "Fast weapons win speed wars. Tank weapons win long wars.\nIf you fight against your weapon’s strength, you’re nerfing yourself.",
-          "inline": false
+          "value": "Fast weapons win speed wars. Tank weapons win long wars.\nIf you fight against your weapon’s strength, you’re nerfing yourself."
         }
       ]
     }

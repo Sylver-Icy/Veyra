@@ -33,10 +33,11 @@ from domain.guild.commands_policies import non_spam_command
 
 from utils.embeds.help.helpembed import (
     HelpView,
+    GuideView,
     DETAILS_MAP,
-    get_command_info_embed,
+    command_not_found_embed,
+    get_command_help,
     get_all_commandhelp_options,
-    get_json_pages_embed,
 )
 from utils.embeds.profileembed import ProfilePagerView, build_profile_embed_page_1
 from utils.embeds.refferalembed import build_referral_card
@@ -160,8 +161,11 @@ class Profile(commands.Cog):
     )
     async def commandhelp(self, ctx: discord.ApplicationContext, command_name: str):
         """Slash helper for command documentation."""
-        embed = get_command_info_embed(command_name)
-        await ctx.respond(embed=embed)
+        view = get_command_help(ctx.author, self.bot, command_name)
+        if view:
+            await ctx.respond(view=view)
+        else:
+            await ctx.respond(embed=command_not_found_embed())
 
     @commands.slash_command(description="Show feature details for a topic.")
     @discord.option(
@@ -172,11 +176,7 @@ class Profile(commands.Cog):
     )
     async def details(self, ctx: discord.ApplicationContext, topic: str):
         """Show feature docs pages for a topic."""
-        embed, view = get_json_pages_embed(ctx.author, topic.lower())
-        msg = await ctx.respond(embed=embed, view=view)
-
-        if view:
-            view.message = msg
+        await ctx.respond(view=GuideView(ctx.author, self.bot, topic.lower()))
 
     # -----------------------------
     # Introduction
@@ -192,7 +192,7 @@ class Profile(commands.Cog):
     # Profile
     # -----------------------------
     @commands.slash_command(description="View your profile.")
-    @commands.cooldown(1, 250, commands.BucketType.user)
+    @commands.cooldown(1, 15, commands.BucketType.user)
     @non_spam_command()
     async def profile(self, ctx):
         """Show the user's profile with pagination."""
@@ -202,7 +202,7 @@ class Profile(commands.Cog):
 
 
     @commands.slash_command(description="Track your invites and rewards")
-    @commands.cooldown(1, 250, commands.BucketType.user)
+    @commands.cooldown(1, 15, commands.BucketType.user)
     @non_spam_command()
     async def invite(self, ctx):
         user_id = ctx.author.id

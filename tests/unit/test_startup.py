@@ -124,39 +124,33 @@ def test_help_matches_the_registered_commands_and_topics(
 
     monkeypatch.setattr(commands.Bot, "run", Mock())
 
-    def assert_fits(embed):
-        assert len(embed) <= 6000
-        assert len(embed.fields) <= 25
-        assert len(embed.title or "") <= 256
-        assert len(embed.description or "") <= 4096
-        assert all(0 < len(field.name) <= 256 and 0 < len(field.value) <= 1024 for field in embed.fields)
-
     async def run():
         bot = run_path(str(ENTRY_POINT), run_name="__main__")["bot"]
         player = SimpleNamespace(id=1)
         view = help_ui.HelpView(player, bot)
         interaction = SimpleNamespace(user=player, response=SimpleNamespace(edit_message=AsyncMock()))
 
-        def menu_text():
+        def menu_text(view):
             text = "\n".join(item.content for item in view.walk_children() if isinstance(item, discord.ui.TextDisplay))
             assert len(text) <= 4000
             assert len(list(view.walk_children())) <= 40
-            assert all(len(option.label) <= 100 for option in view.menu.options)
+            assert 0 < len(view.menu.options) <= 25
+            assert all(len(option.label) <= 100 and len(option.description or "") <= 100 for option in view.menu.options)
             return text
 
-        async def pick(index):
-            view.menu.refresh_state(Mock(spec=discord.Interaction, data={"values": [str(index)]}))
-            await view.pick_category(interaction)
+        async def pick(value, view=view):
+            view.menu.refresh_state(Mock(spec=discord.Interaction, data={"values": [str(value)]}))
+            await view.picked(interaction)
 
-        home = menu_text()
+        home = menu_text(view)
         pages = []
         for index, (_, name, _, _) in enumerate(help_ui.HELP_MENU):
             assert name in home
             await pick(index)
             assert interaction.response.edit_message.await_args.kwargs == {"view": view}
-            pages.append(menu_text())
+            pages.append(menu_text(view))
         await pick(-1)
-        assert menu_text() == home
+        assert menu_text(view) == home
         menu = "\n".join(pages)
 
         registered = {"!" + cmd.name for cmd in bot.commands}
@@ -172,10 +166,16 @@ def test_help_matches_the_registered_commands_and_topics(
             name[1:].lower() for name in registered
         }
         for name in registered:
-            card = help_ui.get_command_info_embed(name)
-            assert_fits(card)
-            usage = next(field.value for field in card.fields if field.name == "Usage")
-            assert usage.strip("`").split(" <")[0].split(" [")[0] == name
+            card = help_ui.get_command_help(player, bot, name)
+            text = menu_text(card)
+            assert text.startswith(f"## {name}\n")
+            usage = help_ui.get_usage(name)
+            assert usage.split(" <")[0].split(" [")[0] == name
+            assert usage in text
+            await pick(card.menu.options[0].value, card)
+            assert interaction.response.edit_message.await_args.kwargs == {"view": card}
+            await pick("back", card)
+            assert isinstance(interaction.response.edit_message.await_args.kwargs["view"], help_ui.HelpView)
             group = name.split()[0] if name[1:].split()[0] in groups else name
             assert name in ("!ping", "/help") or f"`{name}`" in menu or f"`{group}`" in menu, name
 
@@ -186,6 +186,8 @@ def test_help_matches_the_registered_commands_and_topics(
             await bot.get_cog("ErrorHandler").on_command_error(ctx, error)
             assert f"`!{command.name}" in ctx.send.await_args.args[0]
 
+        assert help_ui.get_command_help(player, bot, "nope") is None
+
         autocomplete = slash_commands["commandhelp"].options[0].autocomplete
         assert "work thief" in autocomplete(SimpleNamespace(value="/work thief"))
         assert "check wallet" in autocomplete(SimpleNamespace(value="wallet"))
@@ -195,13 +197,18 @@ def test_help_matches_the_registered_commands_and_topics(
         assert topics == set(help_ui.DETAILS_MAP)
         assert "loan" not in topics
         for topic in topics:
-            first, guide = help_ui.get_json_pages_embed(player, topic)
-            assert_fits(first)
-            assert guide.prev_button.disabled
-            for _ in guide.data["pages"][1:]:
-                await guide.next_button.callback(interaction)
-                assert_fits(interaction.response.edit_message.await_args.kwargs["embed"])
-            assert guide.next_button.disabled
+            guide = help_ui.GuideView(player, bot, topic)
+            titles = [page["title"] for page in guide.guide["pages"]]
+            assert guide.back.disabled
+            for title in titles[1:]:
+                await guide.next.callback(interaction)
+                assert menu_text(guide).startswith(f"## {title}\n")
+            assert guide.next.disabled
+            await guide.back.callback(interaction)
+            assert menu_text(guide).startswith(f"## {titles[-2]}\n")
+            await pick(0, guide)
+            assert menu_text(guide).startswith(f"## {titles[0]}\n")
+            assert interaction.response.edit_message.await_args.kwargs == {"view": guide}
 
     asyncio.run(run())
 

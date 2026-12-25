@@ -1,539 +1,337 @@
 {
   "ping": {
-    "title": "🏓 Ping",
-    "description": "Check whether I’m awake. 🏓",
-    "usage": "!ping",
-    "category": "Prefix • Utility",
-    "cooldown": "None",
-    "examples": ["!ping"]
+    "description": "Pong 🏓",
+    "usage": "!ping"
   },
   "flipcoin": {
-    "title": "🪙 Flipcoin",
     "description": "Flip a coin??",
     "usage": "!flipcoin",
-    "category": "Prefix • Fun",
-    "cooldown": "None",
-    "examples": ["!flipcoin"],
-    "notes": "Try “Should I buy a burger? !flipcoin” in a sentence. For a chip bet, use `/gamble flipcoin`."
+    "notes": "Works in a sentence too: `Should I buy a burger? !flipcoin`"
   },
   "solve_wordle": {
-    "title": "🧠 Solve Wordle",
     "description": "Solve Wordle together.",
     "usage": "!solve_wordle",
-    "category": "Prefix • Games",
-    "cooldown": "One active session per user",
-    "examples": ["!solve_wordle"],
-    "notes": "Reply within 130 seconds with five digits, e.g. `21002`. Use 0 for grey, 1 for yellow and 2 for green."
+    "notes": "Send the colors as 5 digits like `21002`. 0 is grey, 1 is yellow, 2 is green."
   },
   "play": {
-    "title": "🎮 Play",
     "description": "Try to read my mind and get gifts.",
     "usage": "!play",
-    "category": "Prefix • Games",
-    "cooldown": "12 hours after finishing",
-    "examples": ["!play"],
-    "notes": "Reply with a number in the same channel within 30 seconds. Use a Hint Key during the round for a second chance."
+    "cooldown": "12h",
+    "notes": "You get 30 seconds per guess. A wrong guess ends the game, but a Hint Key can save you."
   },
   "info": {
-    "title": "ℹ️ Info",
     "description": "Look up an item.",
     "usage": "!info <item_name>",
-    "category": "Prefix • Inventory",
     "cooldown": "5s",
     "examples": ["!info coal", "!info potion of exp"],
-    "notes": "Want to know who has it? `/find_item` costs 25G."
+    "notes": "To see who has it, use `/find_item`."
   },
   "use": {
-    "title": "🪄 Use",
     "description": "Use an item.",
     "usage": "!use <item_name>",
-    "category": "Prefix • Inventory",
-    "cooldown": "None",
     "examples": ["!use bag of gold", "!use potion of exp"],
-    "notes": "For lootboxes, use `!open`. Save your Hint Keys for an active round of `!play`."
+    "notes": "Lootboxes open with `!open`."
   },
   "open": {
-    "title": "🎁 Open",
     "description": "Open a lootbox.",
     "usage": "!open <lootbox_name>",
-    "category": "Prefix • Lootbox",
     "cooldown": "5s",
     "examples": ["!open wooden box", "!open platinum box"],
-    "notes": "Try a Wooden, Stone, Iron or Platinum Box. Gear shards can drop too."
+    "notes": "There are Wooden, Stone, Iron and Platinum Boxes."
   },
   "buy": {
-    "title": "🛍️ Buy",
     "description": "Buy from today’s shop.",
     "usage": "!buy <item_name> [amount]",
-    "category": "Prefix • Shop",
     "cooldown": "5s",
     "examples": ["!buy Scraps 2", "!buy Empty Flask"],
-    "notes": "Check `/shop` first. The stock changes daily."
+    "notes": "The stock changes every day."
   },
   "sell": {
-    "title": "💸 Sell",
     "description": "Sell items to the shop.",
     "usage": "!sell <item_name> <amount>",
-    "category": "Prefix • Shop",
     "cooldown": "5s",
     "examples": ["!sell Iron Bar 3", "!sell Scraps 2"],
-    "notes": "Open Buyback in `/shop` for today’s list. Copper, Iron and Silver Bars always sell for 50G, 150G and 450G each."
+    "notes": "Check Buyback in `/shop` for today’s list. Bars always sell: Copper 50G, Iron 150G, Silver 450G."
   },
   "buychips": {
-    "title": "🪙 Buychips",
     "description": "Buy chips with gold.",
     "usage": "!buychips <pack_id>",
-    "category": "Prefix • Casino",
-    "cooldown": "None",
     "examples": ["!buychips 401"],
-    "notes": "Use a pack ID shown under Buy Chips in `/casino`. The example only works when that offer is available."
+    "notes": "Pack IDs are in `/casino`."
   },
   "cashout": {
-    "title": "💵 Cashout",
     "description": "Turn chips into gold.",
     "usage": "!cashout <pack_id>",
-    "category": "Prefix • Casino",
-    "cooldown": "None",
     "examples": ["!cashout 501"],
-    "notes": "Use an ID from Convert Chips in `/casino`. The example depends on today’s offers."
+    "notes": "Pack IDs are in `/casino`."
   },
   "unlock": {
-    "title": "🔓 Unlock",
     "description": "Unlock a smelter or brewing stand.",
     "usage": "!unlock <building_name>",
-    "category": "Prefix • Progression",
     "cooldown": "20s",
     "examples": ["!unlock smelter", "!unlock brewing stand"],
-    "notes": "Check the cost and reply yes within 15 seconds. Inventory and pockets start at level 1."
+    "notes": "Reply yes within 15 seconds to confirm."
   },
   "upgrade": {
-    "title": "📈 Upgrade",
     "description": "Upgrade a building, inventory or pockets.",
     "usage": "!upgrade <building_name>",
-    "category": "Prefix • Progression",
     "cooldown": "20s",
     "examples": ["!upgrade smelter", "!upgrade pockets"],
-    "notes": "Check the cost and reply yes within 15 seconds. Use `/check pockets` for both storage levels."
+    "notes": "Reply yes within 15 seconds to confirm."
   },
   "bet": {
-    "title": "🏇 Bet",
     "description": "Bet on a Rabbit, Turtle or Fox.",
     "usage": "!bet <animal> <amount>",
-    "category": "Prefix • Race",
-    "cooldown": "One bet per race",
     "examples": ["!bet rabbit 500", "!bet fox 1200"],
-    "notes": "Pick one animal within 3 minutes of `/start_race`. You can’t switch after placing your bet."
+    "notes": "Minimum 10G. One bet per race and you can’t change it."
   },
   "helloveyra": {
-    "title": "👋 HelloVeyra",
-    "description": "Register or check your friendship.",
-    "usage": "!helloVeyra",
-    "category": "Prefix • Onboarding",
-    "cooldown": "None",
-    "examples": ["!helloVeyra"],
-    "notes": "Reply Yes in the same channel within 30 seconds. You get a flower, a Training Blade shard, two Bags of Gold and 150 energy once. Try `!use Bag of Gold`."
+    "description": "Check your friendship with me :p",
+    "usage": "!helloVeyra"
   },
   "help": {
-    "title": "🙋 Help",
-    "description": "Browse the prefix and slash command lists.",
+    "description": "See all my commands.",
     "usage": "/help",
-    "category": "Slash • Utility",
-    "cooldown": "25s",
-    "examples": ["/help"],
-    "notes": "Use the buttons to switch lists. Start with `!helloVeyra` if we haven’t met."
+    "cooldown": "25s"
   },
   "commandhelp": {
-    "title": "📚 Commandhelp",
-    "description": "Find usage, examples and cooldowns for one command.",
+    "description": "You just used it?",
     "usage": "/commandhelp <command_name>",
-    "category": "Slash • Utility",
     "cooldown": "5s",
-    "examples": ["/commandhelp command_name:work thief", "/commandhelp command_name:quest"],
-    "notes": "Try a full subcommand like `work thief`. The ! and / prefixes are optional."
+    "examples": ["/commandhelp work thief", "/commandhelp quest"]
   },
   "details": {
-    "title": "🧭 Details",
-    "description": "Browse a guide with the arrow buttons.",
+    "description": "Read in depth about systems like jobs and battle.",
     "usage": "/details <topic>",
-    "category": "Slash • Utility",
-    "cooldown": "None",
-    "examples": ["/details battle", "/details quests", "/details jobs"],
-    "notes": "Pick a topic from the menu. Need a command example? Try `/commandhelp`."
+    "examples": ["/details battle", "/details quests", "/details jobs"]
   },
   "introduction": {
-    "title": "📝 Introduction",
     "description": "Introduce yourself.",
-    "usage": "/introduction",
-    "category": "Slash • Social",
-    "cooldown": "None",
-    "examples": ["/introduction"],
-    "notes": "The form opens in Discord."
+    "usage": "/introduction"
   },
   "profile": {
-    "title": "🧾 Profile",
     "description": "See your profile.",
     "usage": "/profile",
-    "category": "Slash • Profile",
-    "cooldown": "250s",
-    "examples": ["/profile"],
-    "notes": "Use the page controls to see more stats."
+    "cooldown": "15s"
   },
   "invite": {
-    "title": "🎟️ Invite",
     "description": "See your invites.",
     "usage": "/invite",
-    "category": "Slash • Profile",
-    "cooldown": "250s",
-    "examples": ["/invite"],
-    "notes": "Friends qualify at level 5. I send rewards automatically at 1, 3, 7 and 11 successful invites. No claim needed."
+    "cooldown": "15s",
+    "notes": "You get rewards at 1, 3, 7 and 11 invites. A friend counts once they reach level 5."
   },
   "battle": {
-    "title": "⚔️ Battle",
     "description": "Fight someone to death.",
     "usage": "/battle <target> <bet>",
-    "category": "Slash • Battle",
-    "cooldown": "None",
     "examples": ["/battle @player 500"],
-    "notes": "Both players stake the same positive amount. The winner receives 90% of the pot rounded down. A double KO pays neither player. Try `/open_to_battle` for a free match."
+    "notes": "Winner takes 90% of the pot. If you both die, I collect it from your graves."
   },
   "loadout": {
-    "title": "🧰 Loadout",
     "description": "Swap your weapons and spells.",
     "usage": "/loadout",
-    "category": "Slash • Battle",
-    "cooldown": "None",
-    "examples": ["/loadout"],
-    "notes": "Keep at least one copy of the matching shard. Equipping gear doesn’t consume it. See `/details loadout`."
+    "notes": "You need a weapon or spell’s shard to equip it. You keep the shard."
   },
   "campaign": {
-    "title": "🗺️ Campaign",
     "description": "Fight me.",
     "usage": "/campaign [delay]",
-    "category": "Slash • Battle",
-    "cooldown": "None",
     "examples": ["/campaign", "/campaign delay:5"],
-    "notes": "Optional delay between rounds is 3–30 seconds. PvP win quests only count duels."
+    "notes": "Wins here don’t count for PvP quests."
   },
   "open_to_battle": {
-    "title": "🤝 Open To Battle",
     "description": "Join the battle queue.",
     "usage": "/open_to_battle",
-    "category": "Slash • Battle",
-    "cooldown": "None",
-    "examples": ["/open_to_battle"],
-    "notes": "No wager, no gold payout. Wins still count. Watch for a match notification and accept the challenge in the server."
+    "notes": "No bet and no gold, but wins still count."
   },
   "smelt": {
-    "title": "🔥 Smelt",
     "description": "Turn ore into bars.",
     "usage": "/smelt <bar_name> <amount>",
-    "category": "Slash • Crafting",
-    "cooldown": "None",
     "examples": ["/smelt iron bar 4", "/smelt copper bar 10"],
-    "notes": "Each bar takes five matching ores plus coal. See `/check smelter` for your level and `/details smelting` for costs."
+    "notes": "Each bar takes 5 ore and some coal. Costs are in `/details smelting`."
   },
   "brew": {
-    "title": "🧪 Brew",
     "description": "Brew a potion.",
     "usage": "/brew <potion_name>",
-    "category": "Slash • Crafting",
-    "cooldown": "None",
     "examples": ["/brew potion of luck i", "/brew potion of faster recovery i"],
-    "notes": "See `/details potions` for recipes and `/check brewing_stand` for your tier."
+    "notes": "Recipes are in `/details potions`."
   },
   "leaderboard": {
-    "title": "📈 Leaderboard",
     "description": "See who has the most gold.",
     "usage": "/leaderboard",
-    "category": "Slash • Economy",
-    "cooldown": "120s",
-    "examples": ["/leaderboard"]
+    "cooldown": "2m"
   },
   "transfer_gold": {
-    "title": "💰 Transfer Gold",
     "description": "Send someone gold.",
     "usage": "/transfer_gold <target_user> <amount>",
-    "category": "Slash • Economy",
-    "cooldown": "None",
     "examples": ["/transfer_gold @friend 1000"],
-    "notes": "You pay the amount entered. Your friend receives it minus a 5% fee rounded down. Sending 100G delivers 95G."
+    "notes": "There’s a 5% fee."
   },
   "start_race": {
-    "title": "🏁 Start Race",
     "description": "Start an animal race.",
     "usage": "/start_race",
-    "category": "Slash • Race",
-    "cooldown": "15m per guild",
-    "examples": ["/start_race"],
-    "notes": "Use `!bet rabbit 10`, for example. See `/details race` for payouts."
+    "cooldown": "15m per server",
+    "notes": "Everyone gets 3 minutes to `!bet`."
   },
   "wordle_hint": {
-    "title": "🧩 Wordle Hint",
     "description": "Get a Wordle hint.",
     "usage": "/wordle_hint <guess1> <pattern1> [more pairs]",
-    "category": "Slash • Games",
-    "cooldown": "None",
     "examples": ["/wordle_hint guess1:crane pattern1:01020"],
-    "notes": "Provide one to five pairs. Use a five-letter guess and five digits. 0 means grey, 1 yellow and 2 green."
+    "notes": "Send the colors as 5 digits. 0 is grey, 1 is yellow, 2 is green."
   },
   "quest": {
-    "title": "📜 Quest",
     "description": "Get a quest or claim your reward.",
     "usage": "/quest",
-    "category": "Slash • Progression",
-    "cooldown": "None",
-    "examples": ["/quest"],
-    "notes": "Skip an active quest for 88G or press Claim Reward once you finish. See `/details quests`."
+    "notes": "Skipping a quest costs 88G."
   },
   "transfer_item": {
-    "title": "📦 Transfer Item",
-    "description": "Send someone an item.",
+    "description": "Send someone an item, including me 👀",
     "usage": "/transfer_item <target> <item_name> <amount>",
-    "category": "Slash • Inventory",
-    "cooldown": "None",
     "examples": ["/transfer_item @friend coal 25"],
-    "notes": "Account-bound shards can’t be transferred."
+    "notes": "You can’t send account-bound shards."
   },
   "find_item": {
-    "title": "🔎 Find Item",
     "description": "Find who has an item. Costs 25G.",
     "usage": "/find_item <item_name>",
-    "category": "Slash • Inventory",
-    "cooldown": "None",
     "examples": ["/find_item iron ore"],
-    "notes": "A recognized item costs 25G even if I find no leads. Use `!info` for free item details."
+    "notes": "Even if nobody has it, I still spent my time looking. Pay up."
   },
   "create_listing": {
-    "title": "🧾 Create Listing",
     "description": "Sell to other players.",
     "usage": "/create_listing <item_name> <quantity> <price>",
-    "category": "Slash • Marketplace",
-    "cooldown": "2 uses/hour",
+    "cooldown": "2 per hour",
     "examples": ["/create_listing coal 50 40"],
-    "notes": "Set a price of 0–9,999G. Up to four active listings. You keep 93% of each sale rounded down."
+    "notes": "Up to 4 listings at once. You keep 93% of each sale."
   },
   "loadmarketplace": {
-    "title": "🛍️ Loadmarketplace",
     "description": "See what players are selling.",
     "usage": "/loadmarketplace",
-    "category": "Slash • Marketplace",
     "cooldown": "15s",
-    "examples": ["/loadmarketplace"],
-    "notes": "Use the listing ID with `/buy_from_marketplace`."
+    "notes": "Buy with `/buy_from_marketplace` and the listing ID."
   },
   "buy_from_marketplace": {
-    "title": "🪙 Buy From Marketplace",
     "description": "Buy from a player.",
     "usage": "/buy_from_marketplace <listing_id> <quantity>",
-    "category": "Slash • Marketplace",
     "cooldown": "5s",
     "examples": ["/buy_from_marketplace 41 3"],
-    "notes": "You pay the price per unit times the quantity. You can’t buy your own listing."
+    "notes": "The price is per item."
   },
   "delete_listing": {
-    "title": "🗑️ Delete Listing",
     "description": "Take your listing down.",
     "usage": "/delete_listing <listing_id>",
-    "category": "Slash • Marketplace",
     "cooldown": "30s",
     "examples": ["/delete_listing 41"],
-    "notes": "Leave enough space in your inventory."
+    "notes": "Unsold items go back to your inventory, so leave space."
   },
   "shop": {
-    "title": "🛒 Shop",
     "description": "See today’s shop.",
     "usage": "/shop",
-    "category": "Slash • Shop",
     "cooldown": "15s",
-    "examples": ["/shop"],
-    "notes": "Switch tabs with Shop and Buyback. Trade with `!buy` or `!sell`."
+    "notes": "Trade with `!buy` and `!sell`."
   },
   "casino": {
-    "title": "🎰 Casino",
     "description": "See today’s chip packs.",
     "usage": "/casino",
-    "category": "Slash • Gambling",
-    "cooldown": "155s",
-    "examples": ["/casino"],
-    "notes": "Use the displayed pack ID with `!buychips` or `!cashout`. Play with `/gamble`."
+    "cooldown": "2m 35s",
+    "notes": "Use the pack ID with `!buychips` or `!cashout`."
   },
   "work": {
-    "title": "🛠️ Work",
     "description": "Work for me ;)",
-    "usage": "/work <knight|digger|miner|explorer|thief> [target]",
-    "category": "Slash Group • Jobs",
-    "cooldown": "Energy required",
+    "usage": "/work <job>",
     "examples": ["/work knight", "/work digger", "/work thief @target"],
-    "notes": "Use `/check energy` to see your balance and `/details jobs` for drop rates."
+    "notes": "Jobs cost energy. Drop rates are in `/details jobs`."
   },
   "check": {
-    "title": "📊 Check",
     "description": "Check your stats.",
-    "usage": "/check <wallet|energy|inventory|exp|smelter|brewing_stand|pockets|status>",
-    "category": "Slash Group • Checks",
-    "cooldown": "None",
-    "examples": ["/check wallet", "/check inventory", "/check status"],
-    "notes": "Try a specific command such as `/check wallet`."
+    "usage": "/check <stat>",
+    "examples": ["/check wallet", "/check inventory", "/check status"]
   },
   "gamble": {
-    "title": "🎲 Gamble",
     "description": "Bet your chips.",
-    "usage": "/gamble <flipcoin|roulette|slots|dungeon> <bet> [choice/number/area]",
-    "category": "Slash Group • Gambling",
-    "cooldown": "None",
+    "usage": "/gamble <game> <bet>",
     "examples": ["/gamble flipcoin 200 Heads", "/gamble roulette 150 7", "/gamble slots 300"],
-    "notes": "Open `/casino` to get chips or `/details gambling` to compare games."
+    "notes": "Get chips in `/casino`. Compare games in `/details gambling`."
   },
   "tutorial": {
-    "title": "⚔️ Battle tutorial",
-    "usage": "/tutorial <tutorial_type>",
-    "category": "Slash • Battle",
-    "cooldown": "One active tutorial per player",
-    "examples": ["/tutorial battle"],
     "description": "Practice a battle.",
-    "notes": "Choose Battle. Practice is optional and replayable. After two minutes without a move, you’ll start over."
+    "usage": "/tutorial <tutorial_type>",
+    "examples": ["/tutorial battle"],
+    "notes": "It ends if you don’t move for 2 minutes."
   },
   "work knight": {
-    "title": "Knight",
-    "description": "Spend 55 energy for 40–90G.",
-    "usage": "/work knight",
-    "category": "Slash • Jobs",
-    "cooldown": "None",
-    "examples": ["/work knight"]
+    "description": "Earn 40–90G. Costs 55 energy.",
+    "usage": "/work knight"
   },
   "work miner": {
-    "title": "Miner",
-    "description": "Spend 70 energy for minerals or 25G.",
-    "usage": "/work miner",
-    "category": "Slash • Jobs",
-    "cooldown": "None",
-    "examples": ["/work miner"],
-    "notes": "Try `/details smelting` to turn your ore into bars."
+    "description": "Get minerals or 25G. Costs 70 energy.",
+    "usage": "/work miner"
   },
   "work explorer": {
-    "title": "Explorer",
-    "description": "Spend 20 energy for one item.",
+    "description": "Get one item. Costs 20 energy.",
     "usage": "/work explorer",
-    "category": "Slash • Jobs",
-    "cooldown": "None",
-    "examples": ["/work explorer"],
-    "notes": "85% Rare, 15% Common. Leave space in your bag."
+    "notes": "85% Rare, 15% Common."
   },
   "work digger": {
-    "title": "Digger",
-    "description": "Spend 70 energy for a box or 20G.",
+    "description": "Get a box or 20G. Costs 70 energy.",
     "usage": "/work digger",
-    "category": "Slash • Jobs",
-    "cooldown": "None",
-    "examples": ["/work digger"],
-    "notes": "See `/details jobs` for box odds."
+    "notes": "Box odds are in `/details jobs`."
   },
   "work thief": {
-    "title": "Thief",
-    "description": "Spend 69 energy to attempt a robbery.",
+    "description": "Rob someone. Costs 69 energy.",
     "usage": "/work thief <target>",
-    "category": "Slash • Jobs",
-    "cooldown": "None",
     "examples": ["/work thief @friend"],
-    "notes": "Bring 30G for the fine. Targets below 100G cost you energy without a roll. At 50% success, earn 5–10% of their wallet up to 300G. Luck I raises the chance to 90% and the cap to 500G for one roll. Victims lose only 1% (up to 1,000G) and get six hours of protection. Failure costs 30G."
+    "notes": "`/details jobs` for all stats."
   },
   "check wallet": {
-    "title": "Wallet",
     "description": "See your gold and chips.",
-    "usage": "/check wallet",
-    "category": "Slash • Checks",
-    "cooldown": "None",
-    "examples": ["/check wallet"]
+    "usage": "/check wallet"
   },
   "check energy": {
-    "title": "Energy",
-    "description": "Check energy against your natural cap.",
+    "description": "See your energy.",
     "usage": "/check energy",
-    "category": "Slash • Checks",
-    "cooldown": "None",
-    "examples": ["/check energy"],
-    "notes": "Your cap is 35 + 15 per level. Normally you recover 1 energy every 6 minutes."
+    "notes": "You get 1 back every 6 minutes."
   },
   "check inventory": {
-    "title": "Inventory",
     "description": "See your items.",
     "usage": "/check inventory [category]",
-    "category": "Slash • Checks",
-    "cooldown": "None",
-    "examples": ["/check inventory shard"],
-    "notes": "Leave the filter blank to show everything."
+    "examples": ["/check inventory shard"]
   },
   "check exp": {
-    "title": "Exp",
-    "description": "Check your level and EXP.",
-    "usage": "/check exp",
-    "category": "Slash • Checks",
-    "cooldown": "None",
-    "examples": ["/check exp"]
+    "description": "See your level and EXP.",
+    "usage": "/check exp"
   },
   "check smelter": {
-    "title": "Smelter",
-    "description": "Check smelter level and coal costs.",
-    "usage": "/check smelter",
-    "category": "Slash • Checks",
-    "cooldown": "None",
-    "examples": ["/check smelter"]
+    "description": "See your smelter level and coal costs.",
+    "usage": "/check smelter"
   },
   "check brewing_stand": {
-    "title": "Brewing Stand",
-    "description": "See which potion tiers you can brew.",
-    "usage": "/check brewing_stand",
-    "category": "Slash • Checks",
-    "cooldown": "None",
-    "examples": ["/check brewing_stand"]
+    "description": "See which potions you can brew.",
+    "usage": "/check brewing_stand"
   },
   "check pockets": {
-    "title": "Pockets",
-    "description": "Check inventory slots and stack limits.",
-    "usage": "/check pockets",
-    "category": "Slash • Checks",
-    "cooldown": "None",
-    "examples": ["/check pockets"]
+    "description": "See your slots and stack limits.",
+    "usage": "/check pockets"
   },
   "check status": {
-    "title": "Status",
-    "description": "Check your active effect and strain.",
-    "usage": "/check status",
-    "category": "Slash • Checks",
-    "cooldown": "None",
-    "examples": ["/check status"]
+    "description": "See your active effect and strain.",
+    "usage": "/check status"
   },
   "gamble flipcoin": {
-    "title": "Flipcoin",
-    "description": "Bet 1–5,000 chips on Heads or Tails.",
+    "description": "Bet 1–5,000 chips on heads or tails.",
     "usage": "/gamble flipcoin <bet> <choice>",
-    "category": "Slash • Gambling",
-    "cooldown": "None",
     "examples": ["/gamble flipcoin 10 Heads"]
   },
   "gamble roulette": {
-    "title": "Roulette",
-    "description": "Bet 10–2,500 chips on a number from 0 to 9.",
+    "description": "Bet 10–2,500 chips on 0 to 9.",
     "usage": "/gamble roulette <bet> <number>",
-    "category": "Slash • Gambling",
-    "cooldown": "None",
     "examples": ["/gamble roulette 10 7"]
   },
   "gamble slots": {
-    "title": "Slots",
     "description": "Spin for 10–2,000 chips.",
     "usage": "/gamble slots <bet>",
-    "category": "Slash • Gambling",
-    "cooldown": "None",
     "examples": ["/gamble slots 10"]
   },
   "gamble dungeon": {
-    "title": "Dungeon",
     "description": "Risk 10–3,000 chips in a dungeon.",
     "usage": "/gamble dungeon <bet> <area>",
-    "category": "Slash • Gambling",
-    "cooldown": "None",
-    "examples": ["/gamble dungeon 10 Caves"],
-    "notes": "Choose Caves, Tunnels, Ruins, Lair or Abyss."
+    "examples": ["/gamble dungeon 10 Caves"]
   }
 }

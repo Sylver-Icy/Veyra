@@ -1,27 +1,23 @@
 {
-  "title": "🔥 Smelting Guide",
-  "color": "orange",
   "footer": "Veyra • Smelting Help • Tip: Upgrade Smelter to unlock metals + reduce coal cost",
   "pages": [
     {
       "title": "🔥 Smelting Basics",
-      "description": "Each bar takes **5 matching ore** plus coal. Use `/smelt <bar_name> <amount>` and enter the number of **bars** you want.\n\nAt smelter level 2, `/smelt iron 5` uses 25 Iron Ore and 20 Coal.",
+      "description": "Smelting converts **Ore → Bars** using **Coal** as fuel. Each bar takes **5 ores**.\n\nCommand:\n• `/smelt <bar_name> <amount>`\nExample:\n• `/smelt iron 5`",
       "fields": [
         {
           "name": "Valid Bar Names",
-          "value": "✅ `copper` / `copper bar`\n✅ `iron` / `iron bar`\n✅ `silver` / `silver bar`",
-          "inline": false
+          "value": "✅ `copper` / `copper bar`\n✅ `iron` / `iron bar`\n✅ `silver` / `silver bar`"
         }
       ]
     },
     {
       "title": "🧱 Smelter Level Rules",
-      "description": "Use `!unlock smelter` to get started. Check `/check smelter` for your level and `!upgrade smelter` to improve it.",
+      "description": "Your **Smelter level** decides what you can smelt + coal cost.",
       "fields": [
         {
           "name": "Bars Unlocked",
-          "value": "**Lv 1:** Copper\n**Lv 2-4:** Copper + Iron\n**Lv 5-7:** Copper + Iron + Silver",
-          "inline": false
+          "value": "**Lv 1:** Copper\n**Lv 2-4:** Copper + Iron\n**Lv 5-7:** Copper + Iron + Silver"
         }
       ]
     },
@@ -31,24 +27,21 @@
       "fields": [
         {
           "name": "Coal Cost per Bar",
-          "value": "**Lv 1:** 5\n**Lv 2-3:** 4\n**Lv 4-5:** 3\n**Lv 6:** 2\n**Lv 7:** 1",
-          "inline": false
+          "value": "**Lv 1:** 5\n**Lv 2-3:** 4\n**Lv 4-5:** 3\n**Lv 6:** 2\n**Lv 7:** 1"
         }
       ]
     },
     {
       "title": "📦 Getting Ores + Selling Bars",
-      "description": "Mine the ore, smelt your bars, then keep them for recipes or sell them for gold.",
+      "description": "Smelting is great for profit and crafting.\n\nOres come mainly from **Miner jobs**.",
       "fields": [
         {
-          "name": "Getting materials",
-          "value": "`/work miner` can give you coal or ore. See `/details Jobs` for the odds.",
-          "inline": false
+          "name": "How to Get Ores",
+          "value": "Use **Miner jobs** to obtain ores.\nMore info:\n• `/details jobs`"
         },
         {
-          "name": "Selling bars anytime",
-          "value": "Sell bars directly, even when they’re missing from `/shop`. Try `!sell iron bar 2` for 300G.\n\n• Copper Bar — **50G** each\n• Iron Bar — **150G** each\n• Silver Bar — **450G** each",
-          "inline": false
+          "name": "Selling Bars Anytime",
+          "value": "Bars can always be sold to Veyra:\n• `!sell <barname> <amount>`\n\nPrices:\n• Copper Bar = **50G**\n• Iron Bar = **150G**\n• Silver Bar = **450G**"
         }
       ]
     }

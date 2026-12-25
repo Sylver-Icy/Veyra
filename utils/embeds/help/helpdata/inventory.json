@@ -1,21 +1,17 @@
 {
-  "title": "🎒 Inventory Guide (Storage + Pockets)",
-  "color": "purple",
   "footer": "Veyra • Inventory management is a skill issue • Tip: Sell or trade extras",
   "pages": [
     {
       "title": "🎒 Inventory Overview",
-      "description": "Hoarding like a dragon? `/check inventory` shows what you have, how many you own and each item’s rarity and description. Pick a category to filter by type or rarity.",
+      "description": "Your **Inventory** is where all your items live.\n\nIf you hoard items like a dragon: ✅ Inventory.\nIf you're broke but still collecting junk: also ✅ Inventory.\n\nInventory items are shown with:\n• item name\n• quantity (`X amount`)\n• rarity\n• description",
       "fields": [
         {
-          "name": "Core commands",
-          "value": "• `!info copper ore` shows item details.\n• `/transfer_item` sends items to a player or to me.\n• `/find_item silver ore` checks the shop, up to three marketplace listings and up to three owners.\n• `!use bread` adds 100 energy.\n• `!open wooden box` opens a lootbox.",
-          "inline": false
+          "name": "Core Commands",
+          "value": "• `/check inventory [category]` - view your inventory\n• `!info <item>` - detailed item info\n• `/transfer_item <user> <item> <amount>` - give items to someone\n• `/find_item <item_name>` - find where an item can be obtained (costs 25G, even if nobody has it)\n• `!use <item>` - use an item (only works if usable)\n\nExamples:\n`/check inventory`\n`!info copper ore`\n`/transfer_item @user wooden box 2`\n`/find_item silver ore`\n`!use bread`"
         },
         {
-          "name": "My finder’s fee",
-          "value": "`/find_item` costs **25G** for a recognized item, even if I come back empty-handed.",
-          "inline": false
+          "name": "Quick Reminder",
+          "value": "Items can be **traded**, **sold**, or sometimes **used**.\nSome items (like loot boxes) are *not usable* with `!use`. They are opened via `!open`"
         }
       ]
     },
@@ -25,18 +21,15 @@
       "fields": [
         {
           "name": "Command",
-          "value": "• `!info <item name>`",
-          "inline": true
+          "value": "• `!info <item name>`"
         },
         {
           "name": "What it shows",
-          "value": "• item name\n• description\n• rarity color\n• icon (if the item has one)\n• how many you own",
-          "inline": false
+          "value": "• item name\n• description\n• rarity color\n• icon (if the item has one)\n• how many you own"
         },
         {
           "name": "Typos & Suggestions",
-          "value": "If you type the wrong item name, Veyra tries to suggest the closest match.\n\nIf your spelling is beyond saving, you'll get:\n\"Idk about anything like that.\"",
-          "inline": false
+          "value": "If you type the wrong item name, Veyra tries to suggest the closest match.\n\nIf your spelling is beyond saving, you'll get:\n\"Idk about anything like that.\""
         }
       ]
     },
@@ -46,91 +39,77 @@
       "fields": [
         {
           "name": "Command",
-          "value": "`/transfer_item <target> <item_name> <amount>`",
-          "inline": false
+          "value": "`/transfer_item <target> <item> <amount>`"
         },
         {
           "name": "Rules",
-          "value": "Pick another registered player or me. Account-bound shards stay with their owner. Trading away the last shard for a piece of gear removes access to it.",
-          "inline": false
+          "value": "✅ Target must be a registered player\n❌ You can't transfer to yourself\n❌ You can't give away campaign weapons\n✅ If the target is Veyra, special logic applies"
         },
         {
-          "name": "Gifts for me? 👀",
-          "value": "Each item you send me can earn **9 friendship EXP**, up to **50 total friendship EXP per UTC day**. I still keep your gifts after the cap. Hehe.",
-          "inline": false
+          "name": "Veyra Transfers (Special)",
+          "value": "If you transfer items to Veyra:\n• items are taken from you and given to her\n• you gain **9 friendship** with Veyra per item, up to **50** a day\n\nSo yes, you can bribe her. Nice."
         },
         {
           "name": "Common Errors",
-          "value": "• mistyped item → suggestions\n• target not registered → can't interact\n• receiver full → transfer fails",
-          "inline": false
+          "value": "• mistyped item → suggestions\n• target not registered → can't interact\n• receiver full → transfer fails"
         }
       ]
     },
     {
       "title": "🧪 Using Items (Use vs Open)",
-      "description": "`!use <item name>` spends one item. Check the effect first or you might be crying in my DMs.",
+      "description": "`!use` is only for items that are actually *usable*.",
       "fields": [
         {
-          "name": "Everyday items",
-          "value": "• `!use Bag of Gold` gives **100G**.\n• `!use Bread` gives **100 energy**.\n• During `!play`, use `!use Hint Key` before a guess. A miss gives a hint and a retry. Keys don’t stack. Using one outside a game wastes it.",
-          "inline": true
+          "name": "Command",
+          "value": "`!use <item name>`"
         },
         {
-          "name": "Lootboxes",
-          "value": "Open a Wooden, Stone, Iron or Platinum Box with `!open <box name>`. Try `!open wooden box`.",
-          "inline": false
+          "name": "Loot Boxes",
+          "value": "Lootboxes cannot be used.\nThese include:\n• Wooden Box\n• Stone Box\n• Iron Box\n• Platinum Box\n\nInstead use:\n`!open wooden box`"
         },
         {
-          "name": "Potions",
-          "value": "Check `/details Potions` first. Love and Hatred are gifts. Send them via `/transfer_item` instead of drinking them.",
-          "inline": false
+          "name": "If you don’t own it",
+          "value": "If you try using an item you don’t have, Veyra will block you.\nExample:\n\"You don't have any <item>. Can't use!\""
         }
       ]
     },
     {
-  "title": "👝 Pockets vs 🎒 Inventory (Super Important)",
-  "description": "Your **Inventory** sets the number of slots. **Pockets** set how much fits in each stack. Check both with `/check pockets`.",
-  "fields": [
-    {
-      "name": "🎒 Inventory slots",
-      "value": "Inventory levels 1–7 give **20, 30, 40, 55, 60, 68 and 70** slots. Each stack takes one slot.",
-      "inline": false
-    },
-    {
-      "name": "👝 Pockets",
-      "value": "At level 1, one slot fits **10 items, 20 minerals, 2 lootboxes, 1 potion or 50 shards** of the same kind. At level 5 those limits rise to 100, 50, 15, 5 and 500.",
-      "inline": false
-    },
-    {
-      "name": "How many slots does that take?",
-      "value": "Divide the quantity by its stack limit and round up. With level 1 pockets, 21 Scraps use 3 slots. Even when all slots are occupied, you can still top up a matching stack with room left.",
-      "inline": false
-    },
-    {
-      "name": "The Smart Upgrade Strategy",
-      "value": "• Upgrade **Inventory** if you own many different items.\n• Upgrade **Pockets** if one item keeps overflowing into multiple stacks.",
-      "inline": false
-    }
-  ]
-},
-    {
-      "title": "⬆️ Upgrading Storage (Inventory + Pockets)",
-      "description": "Too much loot? Pick the upgrade that fits what you’re carrying.",
+      "title": "👝 Pockets vs 🎒 Inventory (Super Important)",
+      "description": "Veyra storage has **two upgrade paths** and they do *different* things:\n\n🎒 **Inventory = how many slots you own**\n👝 **Pockets = how much each slot can hold**\n\nSo:\n• Inventory decides **how many different stacks you can store**\n• Pockets decides **how big each stack can be**\n\nUpgrade both if you don’t want to live the painful \"Inventory Full\" lifestyle.",
       "fields": [
         {
-          "name": "Upgrade commands",
-          "value": "`!upgrade inventory` adds slots, up to level 7.\n`!upgrade pockets` raises stack limits, up to level 5.",
-          "inline": true
+          "name": "🎒 Inventory (Slot Count)",
+          "value": "Inventory upgrades increase your **total slots**.\n\nEach slot holds **one stack** of an item.\nMore slots = more different item stacks you can keep.\n\nExample:\nIf you have **30 slots**, you can hold up to **30 stacks** (not 30 items)."
         },
         {
-          "name": "Confirmation",
-          "value": "Check the cost and reply `yes` in the same channel within **15 seconds**. Any other reply or a timeout cancels the upgrade.",
-          "inline": false
+          "name": "👝 Pockets (Stack Size per Slot)",
+          "value": "Pockets upgrades increase **stack size limits** per slot.\n\nStack limits depend on item type:\n• Items use the normal stack size\n• Minerals stack larger until pockets level **3**, then normal items win\n• Lootboxes, potions, and shards each have their own limits\n\nExample:\nIf item stack limit is **20**, one slot can hold **20 normal items**."
+        },
+        {
+          "name": "So what does “Inventory Full” mean?",
+          "value": "It means you ran out of **free slots**, not that you hit some random total item limit.\n\nEven if you have only 1 item type, if it needs multiple stacks:\n`slots used = ceil(quantity / stack_limit)`\n\nSo if you're carrying 41 normal items and your stack limit is 20:\n`ceil(41/20) = 3 slots used`"
+        },
+        {
+          "name": "The Smart Upgrade Strategy",
+          "value": "• Upgrade **Inventory** if you own many different items.\n• Upgrade **Pockets** if one item keeps overflowing into multiple stacks."
+        }
+      ]
+    },
+    {
+      "title": "⬆️ Upgrading Storage (Inventory + Pockets)",
+      "description": "Both **Inventory** and **Pockets** can be upgraded.\n\nUpgrades follow Veyra’s \"confirmation before buying\" style.\nSo the bot won’t steal your gold instantly (rare W).",
+      "fields": [
+        {
+          "name": "Upgrade Levels",
+          "value": "Inventory: **7 levels**\nPockets: **5 levels**"
+        },
+        {
+          "name": "How upgrades work",
+          "value": "Upgrades are like buildings:\n• Veyra shows description + cost\n• you must type `yes` to confirm\n• if you don’t confirm in time → cancelled"
         },
         {
           "name": "Why upgrade?",
-          "value": "More capacity =\n• accept more items\n• hold more loot\n• trade more\n• stop crying about \"inventory full\"",
-          "inline": false
+          "value": "More capacity =\n• accept more items\n• hold more loot\n• trade more\n• stop crying about \"inventory full\""
         }
       ]
     }
