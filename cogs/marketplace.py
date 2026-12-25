@@ -100,7 +100,7 @@ class Marketplace(commands.Cog):
     # -----------------------------
     @commands.slash_command(description="Delete one of your marketplace listings.")
     @commands.cooldown(1, 30, commands.BucketType.user)
-    async def delete_listing(self, ctx, listing_id):
+    async def delete_listing(self, ctx, listing_id: int):
         """Remove an existing listing (owned by the user)."""
         response = remove_listing(ctx.author.id, listing_id)
         await ctx.respond(response)

@@ -47,7 +47,7 @@ class Economy(commands.Cog):
     @non_spam_command()
     async def leaderboard(self, ctx: discord.ApplicationContext):
         """Display the gold leaderboard."""
-        embed = await gold_leaderboard_embed(self.bot)
+        embed = await gold_leaderboard_embed()
         await ctx.respond(embed=embed)
 
     # -----------------------------

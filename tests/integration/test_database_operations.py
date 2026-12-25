@@ -3205,7 +3205,7 @@ def test_weekly_leaderboard_retries_saved_standings_after_discord_failure(weekly
     retry = retry_channel.send.await_args.kwargs
     assert retry["content"] == attempted_post["content"] == "Hi everyone 👑 Weekly Leaderboard Drop!"
     assert retry["embed"].to_dict() == attempted_post["embed"].to_dict()
-    assert retry["embed"].fields[0].name == f"🥇 #1 — Player {leaderboard.players[0]}"
+    assert retry["embed"].fields[0].value.startswith(f"<@{leaderboard.players[0]}>")
     assert retry["nonce"] == attempted_post["nonce"]
     assert retry["enforce_nonce"] is True
     assert leaderboard.result().standings == leaderboard.snapshot

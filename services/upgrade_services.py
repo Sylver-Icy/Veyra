@@ -86,6 +86,7 @@ def get_next_upgrade_info(user_id: int, building_name: str):
         }
 
 def get_building_info(name: str, level: int = 1):
+    name = name.lower()
     with Session() as session:
         building = session.get(UpgradeDefinitions, (name, level))
 

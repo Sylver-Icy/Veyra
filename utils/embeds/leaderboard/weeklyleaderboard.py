@@ -39,7 +39,7 @@ async def send_weekly_leaderboard(bot, guild_id=1419040189782818950, channel_id=
         message_id = None
         try:
             async with asyncio.timeout(30):
-                embed = await weekly_gold_leaderboard(bot, standings)
+                embed = await weekly_gold_leaderboard(standings)
                 message = await channel.send(
                     content="Hi everyone 👑 Weekly Leaderboard Drop!",
                     embed=embed,

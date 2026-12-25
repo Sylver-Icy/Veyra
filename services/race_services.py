@@ -215,14 +215,19 @@ async def distribute_rewards(ctx, winning_animal):
         inc_races_won(winner)
         users_payout[winner] = (int(bet_amount), payout)
 
+    # Reset bets after payout
+    reset_bets()
+
     # Compose and send results message
     lines = [f"🏆 **Race Results - {winning_animal.capitalize()} Wins!** 🏆\n"]
-    for user_id, (bet, payout) in users_payout.items():
+    shown_winners = list(users_payout.items())
+    # picks 20 random winners so the message fits discord's 2000 character limit
+    if len(shown_winners) > 20:
+        shown_winners = random.sample(shown_winners, 20)
+
+    for user_id, (bet, payout) in shown_winners:
         payout_percent = int((payout / bet) * 100) if bet > 0 else 0
         lines.append(f"<@{user_id}> bet **{bet}** gold and won **{payout}** gold (**{payout_percent}%** return!) 💰🔥")
 
     message = "\n".join(lines)
     await ctx.send(message)
-
-    # Reset bets after payout
-    reset_bets()

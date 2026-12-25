@@ -2,7 +2,7 @@ import random
 
 from utils.global_sessions_registry import sessions
 from utils.emotes import GOLD_EMOJI
-from utils.custom_errors import NotEnoughItemError
+from utils.custom_errors import NotEnoughItemError, VeyraError
 
 from services.alchemy_services import use_potion
 
@@ -58,7 +58,8 @@ def use_hint_key(user_id: int):
         guess_sessions[user_id].key_used = True
         return "🔑 You activated your Hint Key! Your next wrong guess will give a hint instead of ending the game.\n**Valid only for current stage**."
 
-    return "You’re not currently playing a guessing game."
+    # stops the key from getting used up
+    raise VeyraError("You’re not currently playing a guessing game.")
 
 # =========================
 # Potion Recipe Usables
